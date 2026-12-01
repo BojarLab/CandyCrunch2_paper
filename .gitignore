@@ -226,3 +226,22 @@ __pycache__/
 .ipynb_checkpoints/
 *.pyc
 .env
+
+# ------------------------------------------------------------------
+# CandyCrunch2_paper: data, splits, trained models and generated corpora are too large for git
+# (GitHub refuses files over 100 MB); they are shared separately (Zenodo). Code, configs and Results/ stay in git.
+# ------------------------------------------------------------------
+Final_Data/
+splits/
+trained_models/
+glycotrans_training/corpus_glycobert/
+glycotrans_training/corpus_glycobart/
+# Test runs: the raw MS files stay out, the small ground-truth tables (df_mz_*.csv) stay in
+tests/data/**
+!tests/data/**/
+!tests/data/**/df_mz_*.csv
+# Evaluation and training by-products
+tests/.evaluate_models.lock
+Results/.evaluate_models.lock
+**/evaluate_models_*/
+wandb/
