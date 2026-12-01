@@ -5,8 +5,6 @@ import math
 import numpy as np
 import torch
 import torch.nn.functional as F
-from torch_focalloss import MultiClassFocalLoss
-
 
 def merge_candidates(logits, target, cand_mask):
     """Fold every class an (ambiguous) label allows into the target logit via logsumexp and drop the others, so any softmax loss on the target index scores their summed probability; a no-op for unambiguous labels."""
@@ -34,39 +32,6 @@ class CandidateSetLoss(torch.nn.Module):
         log_p_set = torch.logsumexp(log_probs.masked_fill(~self.cand_mask.index_select(0, target.reshape(-1)), float("-inf")), dim=1)
         loss = -(1 - self.label_smoothing) * log_p_set - self.label_smoothing * log_probs.mean(dim=1) + self.epsilon * (1 - log_p_set.exp())
         return loss.mean()
-
-
-class FocalLoss(torch.nn.Module):
-    """Adapt torch_focalloss to batch reduction and finite fractional-gamma gradients."""
-
-    def __init__(self, gamma=2.0, reduction="mean", cand_mask=None):
-        super().__init__()
-        self.register_buffer("cand_mask", cand_mask)
-        if not math.isfinite(gamma) or gamma < 0:
-            raise ValueError("gamma must be finite and non-negative.")
-        if reduction not in {"none", "mean", "sum"}:
-            raise ValueError("reduction must be 'none', 'mean', or 'sum'.")
-        self.gamma = gamma
-        self.reduction = reduction
-        self.primary_loss = MultiClassFocalLoss(gamma=gamma, reduction="none")
-
-    def forward(self, output, target):
-        if output.ndim != 2 or target.ndim != 1:
-            raise ValueError("Expected logits [batch, classes] and targets [batch].")
-        if self.cand_mask is not None:
-            output = merge_candidates(output, target, self.cand_mask)
-        if 0 < self.gamma < 1:
-            target_probabilities = output.softmax(dim=1).gather(1, target.unsqueeze(1)).squeeze(1)
-            saturated = target_probabilities == 1
-            safe_output = output.masked_fill(saturated.unsqueeze(1), 0.0)
-            loss = self.primary_loss(safe_output, target).masked_fill(saturated, 0.0)
-        else:
-            loss = self.primary_loss(output, target)
-        if self.reduction == "mean":
-            return loss.mean()
-        if self.reduction == "sum":
-            return loss.sum()
-        return loss
 
 
 class PretrainingContrastiveLoss(torch.nn.Module):

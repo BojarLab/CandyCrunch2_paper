@@ -1,7 +1,7 @@
-"""Contrastive pretraining of CandyCrunch's spectrum encoder on unlabelled pooled spectra (data_processing/Final_Results_cc/Prefull*.pkl).
+"""Contrastive pretraining of CandyCrunch's spectrum encoder on unlabelled pooled spectra (Final_Data/Prefull*.pkl).
 
 Both modes train the encoder through a projection head that fine-tuning drops (ProjectionHeadModel) with
-candycrunch.losses.PretrainingContrastiveLoss on batches of augmented views, and pick the checkpoint by IsomerProbe, a nearest-neighbour
+losses.PretrainingContrastiveLoss (candycrunch_training/losses.py) on batches of augmented views, and pick the checkpoint by IsomerProbe, a nearest-neighbour
 isomer accuracy on the labelled spectra, as a low contrastive loss alone does not show a useful encoder (raw inputs already reach one).
 Batches come from GroupedViewBatchSampler, several spectra per group, so that spectra which may be one molecule, or its isomers, meet:
 supervised:   groups and pair keys are compositions (the composition column, or each spectrum's clearly best candidate composition).
@@ -207,7 +207,7 @@ def load_pretraining_pool(source, supervised = False, min_score_gap = 1.0):
 
 def fine_tuning_validation_runs(dataset_dir, split):
     """(GlycoPost_ID, filename) of every run in the fine-tuning validation split, so pretraining can leave them out: runs_test_<split>.json, which
-    build_training_pickles.py writes, else read once from test_second_<split>.pkl and cached as that file; None when neither exists."""
+    1-build_training_pickles.py writes, else read once from test_second_<split>.pkl and cached as that file; None when neither exists."""
     dataset_dir = Path(dataset_dir)
     cache = dataset_dir / f"runs_test_{split}.json"
     if cache.is_file():

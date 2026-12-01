@@ -1,12 +1,15 @@
 """Evaluate new or changed training checkpoints and update the benchmark plot.
 
-Run python training/evaluate_models.py from the repository root. Use --dry-run
-to preview the sweep, or --force to refresh every score after an inference change.
+Run python tests/evaluate_models.py (the paths are relative to the repository, so from any folder): it scores the
+checkpoints in trained_models/ with CandyCrunch's accuracy test (tests/test_CandyCrunch.py, with the checkpoint plugin of
+candycrunch_training/) and writes the scores and the plot to Results/. Use --dry-run to preview the sweep, or --force to
+refresh every score after an inference change.
 """
 
 import argparse
 from contextlib import nullcontext
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -18,7 +21,23 @@ import pandas as pd
 
 
 REPO_DIR = Path(__file__).resolve().parents[1]
+# The checkpoint plugin (checkpoint_plugin.py) and checkpoint_context.py: in this repository, not in CandyCrunch's package
+TRAINING_DIR = REPO_DIR / "candycrunch_training"
+MODELS_DIR = REPO_DIR / "trained_models"
+RESULTS_DIR = REPO_DIR / "Results"
+# CandyCrunch's accuracy test, which every model is scored with
+TEST_FILES = ("tests/test_CandyCrunch.py", "tests/conftest.py")
 METRIC_COLUMNS = {"test_dict", "format", "F1", "Prec", "Rec"}
+
+
+def missing_test_files() -> list[str]:
+    """The files of CandyCrunch's accuracy test that are not in tests/ (CandyCrunch's PyPI package does not ship its tests)."""
+    return [name for name in TEST_FILES if not (REPO_DIR / name).is_file()]
+
+
+def test_environment() -> dict:
+    """os.environ with candycrunch_training/ on PYTHONPATH, so that pytest finds -p checkpoint_plugin (and its checkpoint_context)."""
+    return {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [str(TRAINING_DIR), os.environ.get("PYTHONPATH")]))}
 
 
 def checkpoint_identity(checkpoint: Path) -> tuple[str, int]:
@@ -45,15 +64,14 @@ def read_scores(path: Path, *, seeded: bool) -> pd.DataFrame:
     return scores
 
 
-def run_accuracy_test(checkpoint: Path, seed_csv: Path, output_dir: Path) -> int:
+def run_accuracy_test(checkpoint: Path, seed_csv: Path) -> int:
     return subprocess.run(
         [
             sys.executable, "-m", "pytest", "-o", "addopts=", "-q", "--input-format", "both",
-            "-p", "candycrunch.checkpoint_plugin", "--checkpoint", str(checkpoint),
-            "--leaderboard-dir", str(output_dir), "--accuracy-csv", str(seed_csv),
+            "-p", "checkpoint_plugin", "--checkpoint", str(checkpoint), "--accuracy-csv", str(seed_csv),
             "tests/test_CandyCrunch.py", "-k", "candycrunch_accuracy", "-rs",
         ],
-        cwd=REPO_DIR, check=False,
+        cwd=REPO_DIR, check=False, env=test_environment(),
     ).returncode
 
 
@@ -98,6 +116,9 @@ def evaluate_checkpoints(checkpoints, output_dir: Path, dry_run: bool, force: bo
     print(f"{len(checkpoints)} checkpoints: {len(pending)} to test, {len(checkpoints) - len(pending)} skipped.", flush=True)
     if dry_run:
         return 0
+    if pending and (missing := missing_test_files()):
+        raise ValueError(f"Cannot score models: {', '.join(missing)} not found in {REPO_DIR} (CandyCrunch's accuracy test, which "
+                         "CandyCrunch's PyPI package does not include)")
 
     failed = []
     with TemporaryDirectory(prefix="evaluate_models_", dir=output_dir) as temp_path:
@@ -109,7 +130,7 @@ def evaluate_checkpoints(checkpoints, output_dir: Path, dry_run: bool, force: bo
             print(f"\n=== Testing {path.name} (seed {seed}) ===", flush=True)
             seed_csv = temp_dir / "seed.csv"
             seed_csv.unlink(missing_ok=True)
-            code = run_accuracy_test(path, seed_csv, output_dir)
+            code = run_accuracy_test(path, seed_csv)
             if code not in (0, 1) or not seed_csv.is_file():
                 print(f"No completed accuracy export for {path.name} (pytest exit {code}).", file=sys.stderr)
                 failed.append(path.name)
@@ -142,7 +163,7 @@ def evaluate_checkpoints(checkpoints, output_dir: Path, dry_run: bool, force: bo
         print("Failed checkpoints:\n" + "\n".join(failed), file=sys.stderr)
     if any(not scores.empty for scores in existing.values()):
         result = subprocess.run(
-            [sys.executable, str(REPO_DIR / "tests" / "plot_model_metrics.py"), "--results-dir", str(output_dir)],
+            [sys.executable, str(RESULTS_DIR / "plot_model_metrics.py"), "--results-dir", str(output_dir)],
             cwd=REPO_DIR, check=False,
         )
         if result.returncode:
@@ -163,16 +184,17 @@ def evaluate_models(models_dir: Path, output_dir: Path, dry_run: bool = False, f
     if not dry_run:
         output_dir.mkdir(parents=True, exist_ok=True)
     # Concurrent sweeps sharing an output folder must read the journal after
-    # the previous writer has finished updating the CSVs and leaderboard.
+    # the previous writer has finished updating the CSVs.
     with nullcontext() if dry_run else FileLock(output_dir / ".evaluate_models.lock"):
         return evaluate_checkpoints(checkpoints, output_dir, dry_run, force)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--models-dir", type=Path, default=REPO_DIR / "training" / "final_models")
-    parser.add_argument("--output-dir", type=Path, default=REPO_DIR / "tests",
-                        help="Folder for the accuracy CSVs, evaluation history, leaderboard, and plot.")
+    parser.add_argument("--models-dir", type=Path, default=MODELS_DIR,
+                        help="Folder holding the CandyCrunch_*.pt checkpoints (default: trained_models).")
+    parser.add_argument("--output-dir", type=Path, default=RESULTS_DIR,
+                        help="Folder for the accuracy CSVs, evaluation history and plot (default: Results).")
     parser.add_argument("--dry-run", action="store_true", help="Show which checkpoints would run or be skipped.")
     parser.add_argument("--force", action="store_true", help="Re-evaluate every checkpoint, including recorded seeds.")
     args = parser.parse_args()

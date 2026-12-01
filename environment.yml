@@ -48,7 +48,6 @@ dependencies:
       - fsspec==2026.9.0
       - future==1.0.0
       - glycorender==0.5.8
-      - glycotrans==0.1.2
       - glycowork==1.12.0
       - hf-xet==1.8.0
       - huggingface-hub==0.36.2

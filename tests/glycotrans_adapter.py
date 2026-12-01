@@ -1,10 +1,10 @@
 """GlycoBERT and GlycoBART (glycoTrans) models in CandyCrunch's evaluation, without changes to CandyCrunch's code.
 
-glycoTrans (Abtheen et al., bioRxiv 2025.07.02.662857; https://github.com/CABSEL/glycotrans) is trained in the glycotrans
-repository: training/prepare_candycrunch_corpus.py writes its corpus from a CandyCrunch prepared dataset, and
-glycobert/TrainGlycoBertFull.py and glycobart/TrainGlycoBartFull.py save each epoch of each seed as a folder (the Hugging Face
-model, its vocabulary, its glycan list and glycotrans_model.json). This module lets CandyCrunch's checkpoint selection
-(candycrunch.checkpoint_context.use_checkpoint, and with it the checkpoint plugin of tests/test_CandyCrunch.py) take such a
+glycoTrans (Abtheen et al., bioRxiv 2025.07.02.662857; https://github.com/CABSEL/glycotrans) is trained with glycotrans_training/:
+prepare_glycotrans_corpus.py writes its corpus from a CandyCrunch prepared dataset (splits/), and Training_GlycoBert.py and
+Training_GlycoBart.py save the last epoch of each seed as a folder in trained_models/ (the Hugging Face model, its vocabulary, its
+glycan list and glycotrans_model.json). This module lets CandyCrunch's checkpoint selection (use_checkpoint of
+candycrunch_training/checkpoint_context.py, and with it the checkpoint plugin of tests/test_CandyCrunch.py) take such a
 folder, so the model is scored inside wrap_inference on the same test runs, candidate compositions and post-processing as
 CandyCrunch's checkpoints. While it is active, it wraps two functions at runtime and restores them afterwards:
 
@@ -14,7 +14,7 @@ CandyCrunch's checkpoints. While it is active, it wraps two functions at runtime
   - candycrunch.prediction.process_for_inference: it keeps each model input's RT2 and glycan type and the run's coded settings,
     as CandyCrunch's model gets them, for the GlycoTransModel; a callable model's inputs do not hold them
 
-Each input becomes the MS sentence prepare_candycrunch_corpus.py writes for a training input (the same words, bins and rounding):
+Each input becomes the MS sentence prepare_glycotrans_corpus.py writes for a training input (the same words, bins and rounding):
 
     <LC> <mode> other_ion <modification> <trap> other_fragmentation <glycan type> rt<RT2 bin> mz<precursor m/z bin> mz<peak bin> ...
 
@@ -22,14 +22,15 @@ GlycoBERT returns its 25 most likely glycans and their probabilities, as glycoTr
 32 beams of at most 200 words (glycobart_inference), decoded to IUPAC as glycoTrans decodes them (convert_to_iupac, remove_glycans);
 each gets the probability of its word sequence, and wrap_inference adds up beams that give the same structure.
 
-Run from the repository root, with training/ on PYTHONPATH (training/evaluate_GlycoTrans_models.py does this for every model):
+Run from the repository root, with tests/ and candycrunch_training/ on PYTHONPATH (tests/evaluate_GlycoTrans_models.py does this
+for every model):
 
-    PYTHONPATH=training python -m pytest -o addopts= -p candycrunch.checkpoint_plugin -p glycotrans_adapter \\
-        --checkpoint training/glycotrans_models/<...>/SD42/output_e50 tests/test_CandyCrunch.py -k candycrunch_accuracy
+    PYTHONPATH=tests:candycrunch_training python -m pytest -o addopts= -p checkpoint_plugin -p glycotrans_adapter \\
+        --checkpoint trained_models/glycobert_models/SD42/output_e50 tests/test_CandyCrunch.py -k candycrunch_accuracy
 
 or in Python:
 
-    with glycotrans_hooks(), use_checkpoint("training/glycotrans_models/<...>/SD42/output_e50"):
+    with glycotrans_hooks(), use_checkpoint("trained_models/glycobert_models/SD42/output_e50"):
         df_out = wrap_inference(spectra_filepath, "N")
 
 GLYCOTRANS_BATCH_SIZE sets GlycoBERT's batch size (default 256) and GLYCOTRANS_GENERATION_BATCH_SIZE how many spectra share one
@@ -50,14 +51,14 @@ import pickle
 import numpy as np
 import pytest
 
-# prepare_candycrunch_corpus.py's SENTENCE: a model is only used with the sentences it was trained on
+# glycotrans_training/prepare_glycotrans_corpus.py's SENTENCE: a model is only used with the sentences it was trained on
 SENTENCE = "candycrunch-1"
 MODEL_FILE = "glycotrans_model.json"
 MODEL_CLASSES = ("GlycoBERT", "GlycoBART")
 WEIGHT_FILES = ("model.safetensors", "pytorch_model.bin", "model.safetensors.index.json", "pytorch_model.bin.index.json")
 
 # ============================================================
-# MS sentences (prepare_candycrunch_corpus.py, from glycoTrans' GenerateMSCorpus.ipynb)
+# MS sentences (prepare_glycotrans_corpus.py, from glycoTrans' GenerateMSCorpus.ipynb)
 # ============================================================
 
 # CandyCrunch's codes (process_for_inference) as words
@@ -232,7 +233,7 @@ class GlycoTransModel:
     def __init__(self, model_class, model, tokenizer, glycans, device, info):
         self.model_class, self.model, self.tokenizer, self.device, self.info = model_class, model, tokenizer, device, info
         self.glycans = list(glycans)
-        # build_training_pickles stores m/z and RT2 as float32; the corpus was binned from these
+        # 1-build_training_pickles stores m/z and RT2 as float32; the corpus was binned from these
         dtypes = info.get("dtypes", {})
         self.mz_dtype, self.rt_dtype = np.dtype(dtypes.get("m/z", "float64")), np.dtype(dtypes.get("RT2", "float64"))
         self.batch_size = int(os.environ.get("GLYCOTRANS_BATCH_SIZE", 256))
@@ -349,8 +350,8 @@ def read_info(folder):
     info = json.loads((folder / MODEL_FILE).read_text(encoding = "utf-8"))
     missing = {"model", "seed", "epoch", "batch_size", "vocab", "glycans", "sentence", "dataset", "split"} - set(info)
     if missing:
-        raise ValueError(f"{folder / MODEL_FILE} lacks {sorted(missing)}: train with the glycotrans repository's training scripts on "
-                         "the corpus of training/prepare_candycrunch_corpus.py")
+        raise ValueError(f"{folder / MODEL_FILE} lacks {sorted(missing)}: train with glycotrans_training/Training_GlycoBert.py or "
+                         "Training_GlycoBart.py on the corpus of glycotrans_training/prepare_glycotrans_corpus.py")
     if info["model"] not in MODEL_CLASSES:
         raise ValueError(f"{folder}: unsupported model {info['model']!r}")
     if info["sentence"] != SENTENCE:
@@ -369,16 +370,12 @@ def checkpoint_name(info):
 
 def write_checkpoint_file(folder, info = None):
     """A small .pt in the model folder named like a CandyCrunch checkpoint, which stands for the folder in evaluate_models.py's
-    sweep and leaderboard: its fingerprint changes with the weights. Rewritten only when they change; returns its path"""
+    sweep: its fingerprint changes with the weights. Rewritten only when they change; returns its path"""
     import torch
     folder = Path(folder)
     info = info or read_info(folder)
     weights = {name: [p.stat().st_size, p.stat().st_mtime_ns] for name in WEIGHT_FILES if (p := folder / name).is_file()}
-    # model_type, loss_function and training_args are what tests/leaderboard.py reads from a checkpoint
-    content = {"glycotrans_model": info, "weights": weights, "model_class": info["model"], "model_type": info["model"],
-               "loss_function": "cross_entropy",
-               "training_args": {"model": info["model"], "current_seed": info["seed"], "epochs": info["epoch"],
-                                 "batch_size": info["batch_size"], "lr": info.get("learning_rate")}}
+    content = {"glycotrans_model": info, "weights": weights, "model_class": info["model"]}
     path = folder / f"{checkpoint_name(info)}.pt"
     for other in folder.glob("*.pt"):
         if other != path and _is_checkpoint_file(other):
@@ -495,7 +492,7 @@ def glycotrans_hooks():
 
 
 # ============================================================
-# pytest plugin (-p glycotrans_adapter, with -p candycrunch.checkpoint_plugin)
+# pytest plugin (-p glycotrans_adapter, with -p checkpoint_plugin of candycrunch_training/)
 # ============================================================
 
 @pytest.hookimpl(tryfirst = True)

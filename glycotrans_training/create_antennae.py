@@ -24,9 +24,13 @@ As in glycotrans, the GlycoBART notebook (GenerateMSCorpus) then marks every
 glycan with curly brackets as 'remove' and drops its spectra, so their antenna
 is never used for training. GlycoBERT keeps them as classes.
 
-Usage:
-    python create_glycan_antennae.py
-    python create_glycan_antennae.py --reference-csv /path/to/glycans_antennae.csv
+Usage (from the repository root, or from any folder; the default paths are relative to this file):
+    python glycotrans_training/create_antennae.py
+    python glycotrans_training/create_antennae.py --reference-csv /path/to/glycans_antennae.csv
+
+It reads the training glycans of splits/prepared_datasets_full20261109/glycans.pkl and writes
+glycotrans_training/glycans_antennae_generated.csv (and glycans_antennae_issues.csv), which
+prepare_glycotrans_corpus.py reads.
 """
 
 from __future__ import annotations
@@ -43,11 +47,12 @@ import pandas as pd
 # PATHS
 # ============================================================
 
-BASE_DIR = Path("./../splits/prepared_datasets_full20261109")
+HERE = Path(__file__).resolve().parent
+BASE_DIR = HERE.parent / "splits" / "prepared_datasets_full20261109"
 
 INPUT_PICKLE = BASE_DIR / "glycans.pkl"
-OUTPUT_CSV = "./glycans_antennae_generated.csv"
-ISSUES_CSV = "./glycans_antennae_issues.csv"
+OUTPUT_CSV = HERE / "glycans_antennae_generated.csv"
+ISSUES_CSV = HERE / "glycans_antennae_issues.csv"
 # ============================================================
 # TOKENS
 # ============================================================

@@ -3,6 +3,7 @@ import warnings
 import argparse
 import inspect
 import json
+import os
 import random
 import hashlib
 import re
@@ -12,14 +13,19 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import numpy as np
 import torch
-from losses import (CandidateSetLoss,FocalLoss,PretrainingContrastiveLoss,custom_loss,xyz_loss)
+from losses import (CandidateSetLoss,PretrainingContrastiveLoss,custom_loss,xyz_loss)
 from glycowork.ml.models import init_weights
 from glycowork.ml.model_training import training_setup
 from glycowork.motif.graph import compare_glycans
 import pandas as pd
-import wandb
 from model import CandyCrunch_CNN,CandyCrunch_CNN2, GLYCAN_CLASS_EXPERTS, INSTRUMENT_CODES, SimpleDataset, transform_mz, transform_rt
 from model import RESIDUE_DILATION_SCHEDULES, residue_dilations
+# The Transformer is not one of this repository's models: its module (candycrunch/transformer.py of CandyCrunch's development
+# repository) is in neither this folder nor CandyCrunch's PyPI package, so --model Transformer only runs where it is importable
+try:
+    from transformer import CandyCrunch_Transformer
+except ImportError:
+    CandyCrunch_Transformer = None
 from glycowork.motif.annotate import annotate_dataset, get_k_saccharides
 from glycowork.motif.tokenization import glycan_to_composition
 from sklearn.metrics import pairwise_distances
@@ -38,15 +44,24 @@ else:
 
 warnings.filterwarnings("ignore",category=RuntimeWarning,module="sklearn.utils.extmath")
 
+# The repository layout: prepared datasets in splits/, trained models in trained_models/, data in Final_Data/, scores in Results/,
+# CandyCrunch's accuracy test in tests/
+REPO_DIR = Path(__file__).resolve().parents[1]
+TRAINING_DIR = Path(__file__).resolve().parent
 
-CLASSIFICATION_LOSS_CHOICES = ["custom_loss", "xyz_loss", "cross_entropy", "PolyCrEnr", "focal_loss"]
+
+CLASSIFICATION_LOSS_CHOICES = ["custom_loss", "xyz_loss", "cross_entropy", "PolyCrEnr"]
 LOSS_TAGS = {
     "xyz_loss": "_XYZLOSS",
     "cross_entropy": "_CELOSS",
     "custom_loss": "_CMLOSS",
     "PolyCrEnr": "_POLOSS",
-    "focal_loss": "_FOLLOSS",
 }
+# The encoder of CandyCrunch's released CandyCrunch_CNN2 (candycrunch.model in the PyPI package): six ResUnit2 blocks with dilations 1, 2,
+# 4, ..., 32 and 64 channels. Its constructor takes no num_res_units, in_channel or dilations, so a checkpoint keeps them only for another
+# encoder (which only this folder's model.py builds) and checkpoints of this one load with candycrunch.checkpoint.load_checkpoint
+RELEASED_CNN2_RES_UNITS = 6
+RELEASED_CNN2_IN_CHANNEL = 64
 
 
 def str_to_bool(value):
@@ -81,7 +96,8 @@ def resolve_prepared_dataset_dir(dataset):
     dataset_path = Path(dataset)
     if dataset_path.exists():
         return dataset_path
-    base_dirs = [Path("."), Path(__file__).resolve().parent]
+    # splits/ (where 1-build_training_pickles.py writes them) first, then the working directory and this folder
+    base_dirs = [REPO_DIR / "splits", Path("."), TRAINING_DIR]
     for base_dir in base_dirs:
         exact = base_dir / f"prepared_datasets_{dataset}"
         if exact.exists():
@@ -93,12 +109,13 @@ def resolve_prepared_dataset_dir(dataset):
     if len(matches) == 1:
         return matches[0]
     if not matches:
-        raise FileNotFoundError(f"Could not find prepared dataset {dataset!r}.")
+        raise FileNotFoundError(f"Could not find prepared dataset {dataset!r} (prepared_datasets_{dataset} in "
+                                f"{', '.join(str(base_dir) for base_dir in base_dirs)}).")
     names = ", ".join(str(match) for match in matches)
     raise ValueError(f"Prepared dataset {dataset!r} is ambiguous: {names}")
 
 
-# Positions of the instrument codes (ion mode, LC, derivatization, mass analyzer) in the input tuples (build_training_pickles.FEATURE_COLUMNS)
+# Positions of the instrument codes (ion mode, LC, derivatization, mass analyzer) in the input tuples (1-build_training_pickles.FEATURE_COLUMNS)
 INSTRUMENT_POSITIONS = {"mode": 5, "lc": 6, "modification": 7, "trap": 8}
 
 
@@ -111,7 +128,7 @@ def count_instruments(samples):
             codes = tuple(int(code) for code in codes)
         except (TypeError, ValueError):
             raise ValueError(f"Instrument codes {codes} (mode, lc, modification, trap) are not all integers: re-encode the prepared dataset "
-                             f"(build_training_pickles.py) before routing by instrument.") from None
+                             f"(1-build_training_pickles.py) before routing by instrument.") from None
         counts[codes] = counts.get(codes, 0) + 1
     return counts
 
@@ -181,14 +198,14 @@ def pretrained_checkpoint_path(template, seed):
 
 
 def read_pretrained_checkpoint(path, model_type, split):
-    """A checkpoint that contrastive pretraining saved (models/pretrained/), checked to be one for this model and split."""
+    """A checkpoint that contrastive pretraining saved (trained_models/pretrained/), checked to be one for this model and split."""
     checkpoint = torch.load(path, map_location="cpu", weights_only=True)
     required = {"model_class", "model_kwargs", "state_dict", "glycans", "comp_vector_order", "training_args"}
     missing = required - set(checkpoint) if isinstance(checkpoint, dict) else required
     if missing:
         raise ValueError(f"{path} is not a CandyCrunch training checkpoint (no {', '.join(sorted(missing))}).")
     if not str(checkpoint.get("training_stage", "")).endswith("_pretraining"):
-        raise ValueError(f"{path} is a fine-tuned checkpoint: --init-from-pretrained takes a checkpoint that pretraining saved in models/pretrained/, "
+        raise ValueError(f"{path} is a fine-tuned checkpoint: --init-from-pretrained takes a checkpoint that pretraining saved in trained_models/pretrained/, "
                          f"the weights fine-tuning starts from.")
     model_class = MODEL_CLASSES[model_type].__name__
     if checkpoint["model_class"] != model_class:
@@ -200,8 +217,8 @@ def read_pretrained_checkpoint(path, model_type, split):
 
 
 def take_pretraining_settings(args, checkpoint, path):
-    """Copy the pretraining settings of a loaded checkpoint into args, from which the run name, the new checkpoint's training_args and the
-    leaderboard describe the encoder; pretraining itself is not run again. Pretraining flags given on the command line must agree with the file."""
+    """Copy the pretraining settings of a loaded checkpoint into args, from which the run name and the new checkpoint's training_args
+    describe the encoder; pretraining itself is not run again. Pretraining flags given on the command line must agree with the file."""
     saved = {name: value for name, value in checkpoint["training_args"].items() if is_pretraining_arg(name) and hasattr(args, name)}
     # Checkpoints from before --pretraining-optimizer were pretrained with SAM
     saved.setdefault("pretraining_optimizer", checkpoint.get("pretraining", {}).get("optimizer", "sam"))
@@ -250,10 +267,12 @@ def check_pretrained_data(checkpoint, path, dataset_tag, glycans, comp_vector_or
         raise ValueError(f"The composition order of {path} {list(checkpoint['comp_vector_order'])} is not this dataset's {comp_vector_order}.")
 
 
-def main(args, model_dir=Path("models")):
+def main(args, model_dir=REPO_DIR / "trained_models"):
     set_seed(args.current_seed)
     if args.model not in {"CNN", "CNN2", "Transformer"}:
         raise ValueError(f"Unknown model={args.model!r}. Expected 'CNN', 'CNN2', or 'Transformer'.")
+    if args.model == "Transformer" and CandyCrunch_Transformer is None:
+        raise ValueError("--model Transformer needs CandyCrunch_Transformer (transformer.py), which is not part of this repository.")
     if args.model == "CNN2":
         args.dilations = dilation_schedule(args.dilations)
         if args.dilations == "pow2":
@@ -558,7 +577,7 @@ def main(args, model_dir=Path("models")):
     else:
         pretraining_tag = ""
     if pretraining_tag and args.pretraining_optimizer == "adamw":
-        # Its own token after the pretraining tag, so SAM and AdamW runs of one setting keep separate checkpoints and leaderboard rows
+        # Its own token after the pretraining tag, so SAM and AdamW runs of one setting keep separate checkpoints and score files
         pretraining_tag += "_PtAdamW"
     model_kwargs = {"num_classes": len(glycans),"input_precursor_dim": len(comp_vector_order), "input_dim":input_dim}
     model_class = CandyCrunch_CNN
@@ -569,8 +588,6 @@ def main(args, model_dir=Path("models")):
             args.num_res_units = len(dilations)
         model_kwargs.update(
             hidden_dim=args.hidden_dim,
-            num_res_units=args.num_res_units,
-            in_channel=args.in_channel,
             classifier_moe=args.classifier_moe,
             classifier_num_experts=args.classifier_num_experts,
             classifier_top_k=args.classifier_top_k,
@@ -581,9 +598,14 @@ def main(args, model_dir=Path("models")):
             se=args.se,
             se_reduction=args.se_reduction
         )
-        # Only when on, so the checkpoints of other runs keep the constructor arguments that older code can load
+        # Only when on, so the checkpoints of other runs keep the constructor arguments that older code, and the released CandyCrunch_CNN2
+        # (candycrunch.checkpoint.load_checkpoint), can load: the encoder's arguments only for an encoder other than the released one
         if dilations is not None:
             model_kwargs["dilations"] = dilations
+        elif args.num_res_units != RELEASED_CNN2_RES_UNITS:
+            model_kwargs["num_res_units"] = args.num_res_units
+        if args.in_channel != RELEASED_CNN2_IN_CHANNEL:
+            model_kwargs["in_channel"] = args.in_channel
         if args.classifier_shared_expert:
             model_kwargs["classifier_shared_expert"] = True
         if args.classifier_fixed_routing:
@@ -635,7 +657,7 @@ def main(args, model_dir=Path("models")):
         classifier_tag = f"MoC{args.classifier_num_experts}K{args.classifier_top_k}{routing_tag}"
         if args.classifier_expert_hidden_dim is not None:
             classifier_tag += (f"H{args.classifier_expert_hidden_dim}")
-        # A shared expert ends the tag (MoC10K4W0.1S), so runs with and without it keep separate checkpoints and leaderboard rows
+        # A shared expert ends the tag (MoC10K4W0.1S), so runs with and without it keep separate checkpoints and score files
         if args.classifier_shared_expert:
             classifier_tag += "S"
     else:
@@ -650,7 +672,7 @@ def main(args, model_dir=Path("models")):
 
     elif args.model == "CNN2":
         se_tag = f"SE(T)RS{args.se_reduction}" if args.se else str("SE(F)")
-        # The dilation schedule in two letters follows the block count, as in the leaderboard: RU6D(Pw)CH64SE(F), RU5D(Na)CH64SE(F). A custom list
+        # The dilation schedule in two letters follows the block count: RU6D(Pw)CH64SE(F), RU5D(Na)CH64SE(F). A custom list
         # is Cu (the list itself is in training_args and model_kwargs), so runs with two custom lists and otherwise equal settings share a name
         dilation_code = DILATION_CODES.get(args.dilations, "Cu")
         model_setting = (f"{args.model}_{classifier_tag}_{args.split}_HD{args.hidden_dim}_N({args.norm_type})_ACT({args.activation})_EACT({args.encoder_activation})_RU{args.num_res_units}D({dilation_code})CH{args.in_channel}{se_tag}"
@@ -744,8 +766,6 @@ def main(args, model_dir=Path("models")):
     def make_finetuning_criterion():
         if args.loss_function == "cross_entropy":
             return CandidateSetLoss(cand_mask,epsilon=0,label_smoothing=0).to(device)
-        if args.loss_function == "focal_loss":
-            return FocalLoss(gamma=args.focal_gamma,cand_mask=cand_mask).to(device)
         if args.loss_function == "PolyCrEnr":
             return CandidateSetLoss(cand_mask).to(device)
         if args.loss_function == "xyz_loss":
@@ -754,9 +774,6 @@ def main(args, model_dir=Path("models")):
             return custom_loss(CandidateSetLoss(cand_mask),dist2,dist3).to(device)
         raise ValueError(f"Unknown fine-tuning loss_function={args.loss_function!r}.")
 
-    wandb.init(
-        project="CandyCrunch_6",
-        entity=("vahid-atabaigielmi-university-of-gothenburg"),name=setting_name,save_code=True)
     if pretraining_enabled:
         pretrain_model = place(ProjectionHeadModel(backbone, representation_dim, projection_dim = args.pretraining_projection_dim))
         pretrain_patience = args.pretraining_patience if args.pretraining_patience is not None else args.patience
@@ -802,7 +819,7 @@ def main(args, model_dir=Path("models")):
             pretrain_pool.composition_labels or ["spectrum"], num_epochs = args.pretraining_epochs, patience = pretrain_patience,
             model_type = args.model, setting_name = pretrain_setting_name, transformer_moe_aux_loss_weight = args.transformer_moe_aux_loss_weight,
             classifier_moe_aux_loss_weight = classifier_aux_weight
-            , checkpoint_metadata = pretrain_metadata, save_dir = pretrain_model_dir, wandb_prefix = "pretrain",
+            , checkpoint_metadata = pretrain_metadata, save_dir = pretrain_model_dir,
             selection_metric = selection,
         )
         # Saved like any CandyCrunch checkpoint (the encoder's state_dict), with the projection head beside it
@@ -840,17 +857,20 @@ def main(args, model_dir=Path("models")):
         transformer_moe_aux_loss_weight=args.transformer_moe_aux_loss_weight,
         classifier_moe_aux_loss_weight=classifier_aux_weight,checkpoint_metadata=checkpoint_metadata,glycan_compositions=glycan_compositions,
         save_dir=model_dir,cand_mask=cand_mask)
-    wandb.finish()
     return model_dir / f"CandyCrunch_{setting_name}.pt", benchmark_setting_name
 
 
 def train_and_test_seeds(args):
-    repo_dir = Path(__file__).resolve().parents[1]
-    tests_dir = repo_dir / "tests"
+    repo_dir = REPO_DIR
+    # Accuracy CSVs go to Results/, next to the paper's scores (as tests/evaluate_models.py writes them)
+    results_dir = repo_dir / "Results"
+    results_dir.mkdir(parents=True, exist_ok=True)
+    # The checkpoint plugin (checkpoint_plugin.py) and its checkpoint_context.py are in this folder, not in CandyCrunch's package
+    test_env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [str(TRAINING_DIR), os.environ.get("PYTHONPATH")]))}
     seeds = list(dict.fromkeys(args.random_seeds))
     accuracy_results = []
     failed_seeds = []
-    with TemporaryDirectory(dir=tests_dir) as temp_path:
+    with TemporaryDirectory(dir=results_dir) as temp_path:
         temp_dir = Path(temp_path)
         seed_csv = temp_dir / "seed.csv"
         combined_csv = temp_dir / "combined.csv"
@@ -865,17 +885,16 @@ def train_and_test_seeds(args):
             print(f"\n=== Testing {checkpoint} ===", flush=True)
             seed_csv.unlink(missing_ok=True)
             result = subprocess.run(
-                [sys.executable, "-m", "pytest", "-q", "--input-format", "both", "-p", "candycrunch.checkpoint_plugin",
-                 "--checkpoint", str(checkpoint.resolve()), "--leaderboard-dir", str(tests_dir), "--accuracy-csv",
-                 str(seed_csv),
+                [sys.executable, "-m", "pytest", "-q", "--input-format", "both", "-p", "checkpoint_plugin",
+                 "--checkpoint", str(checkpoint.resolve()), "--accuracy-csv", str(seed_csv),
                  "tests/test_CandyCrunch.py", "-k", "candycrunch_accuracy", "-rs"],
-                cwd=repo_dir, check=False,
+                cwd=repo_dir, check=False, env=test_env,
             )
 
             has_results = seed_csv.is_file()
             if has_results:
                 accuracy_results.append(pd.read_csv(seed_csv, keep_default_na=False).assign(seed=seed))
-                csv_path = tests_dir / f"{setting_name}.csv"
+                csv_path = results_dir / f"{setting_name}.csv"
                 pd.concat(accuracy_results, ignore_index=True).to_csv(combined_csv, index=False)
                 combined_csv.replace(csv_path)
                 print(f"Saved accuracy results to {csv_path}", flush=True)
@@ -922,25 +941,24 @@ def build_parser():
     # ============================================================
     # Training-loss
     # ============================================================
-    parser.add_argument("--loss_function",choices=CLASSIFICATION_LOSS_CHOICES,default="custom_loss",help="Fine-tuning loss: custom_loss (default), xyz_loss, cross_entropy, PolyCrEnr, or focal_loss.")
-    parser.add_argument("--focal_gamma",type=float,default=2.0, help="Non-negative focal-loss focusing exponent; 0 gives standard cross-entropy (default: 2).")
+    parser.add_argument("--loss_function",choices=CLASSIFICATION_LOSS_CHOICES,default="custom_loss",help="Fine-tuning loss: custom_loss (default), xyz_loss, cross_entropy, or PolyCrEnr.")
     parser.add_argument("--candidate-sets","--candidate_sets",dest="candidate_sets",action=argparse.BooleanOptionalAction,default=True, help=("Let ambiguous labels (e.g., Gal(b1-3/4)GlcNAc) also accept every more specific class in all losses and metrics ""(default: True; pass --candidate-sets to enable or --no-candidate-sets to train on single-class targets;setting names include _CS or _NoCS after the loss tag)."))
-    ## Contrastive pretraining (training/pretraining.py)
+    ## Contrastive pretraining (candycrunch_training/pretraining.py)
        # Mode and data
     parser.add_argument("--sup-pretraining", "--sup_pretraining", dest = "sup_pretraining", type = str_to_bool, nargs = "?", const = True, default = False,
                         help = "If True, pretrain the encoder contrastively on --sup-pretraining-dataset with composition labels shaping the pairs (spectra of a composition at one RT positive, at another RT in one run negative), then fine-tune with --loss_function (default: False).")
     parser.add_argument("--unsup-pretraining", "--unsup_pretraining", dest = "unsup_pretraining", type = str_to_bool, nargs = "?", const = True, default = False,
                         help = "If True, pretrain the encoder contrastively on --unsup-pretraining-dataset without labels, pairing spectra by precursor m/z and RT, then fine-tune with --loss_function (default: False).")
     parser.add_argument("--init-from-pretrained", "--init_from_pretrained", dest = "init_from_pretrained", default = None, metavar = "CHECKPOINT",
-                        help = "Skip pretraining and fine-tune from a checkpoint that pretraining saved (models/pretrained/CandyCrunch_<run>.pt), its encoder and "
+                        help = "Skip pretraining and fine-tune from a checkpoint that pretraining saved (trained_models/pretrained/CandyCrunch_<run>.pt), its encoder and "
                                "classifier head alike, e.g. to fine-tune for more --epoch without pretraining again. {seed} in the path becomes each seed of "
                                "--random_seeds, so every seed loads its own checkpoint (quote the path: run names have parentheses). The run needs the file's "
-                               "--model, architecture and classifier flags, dataset and split; the pretraining flags may be left out, as the run name, the new "
-                               "checkpoint and the leaderboard take the pretraining settings from the file.")
-    parser.add_argument("--sup-pretraining-dataset", "--sup_pretraining_dataset", dest="sup_pretraining_dataset", default=str(Path(__file__).resolve().parents[1] / "data_processing" / "Final_Results_cc" / "Prefull20261109_score10.pkl"),
-                        help = "Pretraining DataFrame pickle with a composition column, or compositions with annotation_scores (default: data_processing/Final_Results_cc/Prefull20261109_score10.pkl).")
-    parser.add_argument("--unsup-pretraining-dataset", "--unsup_pretraining_dataset", dest = "unsup_pretraining_dataset", type = str,default = str(Path(__file__).resolve().parents[1] / "data_processing" / "Final_Results_cc" / "Prefull20261109_score10.pkl"),
-                        help = "Pretraining DataFrame pickle, prepared dataset name, or prepared directory (default: data_processing/Final_Results_cc/Prefull20261109_score10.pkl).")
+                               "--model, architecture and classifier flags, dataset and split; the pretraining flags may be left out, as the run name and the "
+                               "new checkpoint take the pretraining settings from the file.")
+    parser.add_argument("--sup-pretraining-dataset", "--sup_pretraining_dataset", dest="sup_pretraining_dataset", default=str(REPO_DIR / "Final_Data" / "Prefull20261109_score10.pkl"),
+                        help = "Pretraining DataFrame pickle with a composition column, or compositions with annotation_scores (default: Final_Data/Prefull20261109_score10.pkl).")
+    parser.add_argument("--unsup-pretraining-dataset", "--unsup_pretraining_dataset", dest = "unsup_pretraining_dataset", type = str,default = str(REPO_DIR / "Final_Data" / "Prefull20261109_score10.pkl"),
+                        help = "Pretraining DataFrame pickle, prepared dataset name, or prepared directory (default: Final_Data/Prefull20261109_score10.pkl).")
     parser.add_argument("--unsup-pretraining-cache", "--unsup_pretraining_cache", dest = "unsup_pretraining_cache", type = str, default = "pretrain_data",
                         help = "Input pickle or spectrum-store directory inside a prepared unsupervised pretraining dataset (default: pretrain_data).")
     parser.add_argument("--sup-pretraining-min-score-gap", type = float, default = 1.0,

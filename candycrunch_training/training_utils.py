@@ -5,7 +5,6 @@ import numpy as np
 import pandas as pd
 import time
 import torch
-import wandb
 import logging
 import warnings
 import matplotlib
@@ -18,7 +17,8 @@ from sklearn.metrics import f1_score, matthews_corrcoef
 from sklearn.exceptions import UndefinedMetricWarning
 import random
 from glycowork.ml.model_training import EarlyStopping, disable_running_stats, enable_running_stats
-from candycrunch.model import SimpleDataset
+# candycrunch_training/model.py, as training_script.py imports it (the same SimpleDataset as CandyCrunch 1.0.2's candycrunch.model)
+from model import SimpleDataset
 
 warnings.filterwarnings("ignore", category = UndefinedMetricWarning)
 warnings.filterwarnings("ignore", category = UserWarning, module = "sklearn")
@@ -140,7 +140,7 @@ def load_dataset_inputs(source, targets=None, composition_vectors=None, default_
         composition_vectors = np.asarray(composition_vectors, dtype=np.float32)
     result = []
     for index, sample in enumerate(inputs):
-        # build_training_pickles.py keeps unlabeled spectra sparse in eight-field tuples.
+        # 1-build_training_pickles.py keeps unlabeled spectra sparse in eight-field tuples.
         if len(sample) == 8:
             sparse = sample[0]
             occupied = np.asarray(sparse[0], dtype=np.intp)
@@ -248,20 +248,23 @@ def _accumulate_classifier_routing(
     )
 
 
-def _classifier_routing_wandb_payload(
+def _classifier_routing_summary(
     phase,
     epoch,
     glycans,
     class_sample_counts,
     expert_selection_counts,
     expert_responsibility_sums,
+    heatmap_path,
     max_heatmap_classes=50,
-    routing_name="classifier_routing",
     routing_title="classifier",
-    count_label="Samples",
     glycan_compositions=None,
 ):
-    """Build W&B tables, clustered heatmaps, and expert-load metrics for one epoch."""
+    """Expert load of one epoch's classifier-MoE routing, and its clustered heatmap saved to heatmap_path.
+
+    Returns each expert's selection rate (the share of samples routed to it) and mean responsibility (its mean normalized routing
+    weight). The heatmap is the mean routing weight of each expert for the max_heatmap_classes most frequent classes, rows and
+    columns clustered (seaborn clustermap)."""
     class_sample_counts = class_sample_counts.detach().cpu()
     expert_selection_counts = expert_selection_counts.detach().cpu()
     expert_responsibility_sums = expert_responsibility_sums.detach().cpu()
@@ -270,62 +273,19 @@ def _classifier_routing_wandb_payload(
         return {}
 
     denominators = class_sample_counts.clamp_min(1).unsqueeze(1).to(torch.float64)
-    selection_rates = expert_selection_counts.to(torch.float64) / denominators
     responsibilities = expert_responsibility_sums.to(torch.float64) / denominators
-    dominant_experts = responsibilities.argmax(dim=1)
     num_experts = expert_selection_counts.size(1)
-
-    columns = [
-        "Class Index",
-        "Class",
-        count_label,
-        "Dominant Expert",
-    ]
-    columns.extend(
-        f"Expert {expert_idx} Responsibility"
-        for expert_idx in range(num_experts)
-    )
-    columns.extend(
-        f"Expert {expert_idx} Selection Rate"
-        for expert_idx in range(num_experts)
-    )
-
-    table_rows = []
-    for class_idx_tensor in present_classes:
-        class_idx = int(class_idx_tensor.item())
-        class_name = (
-            str(glycans[class_idx])
-            if class_idx < len(glycans)
-            else f"Class_{class_idx}"
-        )
-        table_rows.append([
-            class_idx,
-            class_name,
-            int(class_sample_counts[class_idx].item()),
-            int(dominant_experts[class_idx].item()),
-            *responsibilities[class_idx].tolist(),
-            *selection_rates[class_idx].tolist(),
-        ])
-
-    payload = {
-        f"{phase}/{routing_name}/by_class": wandb.Table(
-            data=table_rows,
-            columns=columns,
-        ),
-    }
 
     total_samples = class_sample_counts.sum().clamp_min(1).to(torch.float64)
     expert_selection_rates = expert_selection_counts.sum(dim=0).to(torch.float64) / total_samples
     expert_responsibilities = (
         expert_responsibility_sums.sum(dim=0).to(torch.float64) / total_samples
     )
-    for expert_idx in range(num_experts):
-        payload[
-            f"{phase}/{routing_name}/expert_{expert_idx}_selection_rate"
-        ] = float(expert_selection_rates[expert_idx].item())
-        payload[
-            f"{phase}/{routing_name}/expert_{expert_idx}_responsibility"
-        ] = float(expert_responsibilities[expert_idx].item())
+    summary = {
+        "epoch": epoch,
+        "expert_selection_rate": [float(rate) for rate in expert_selection_rates.tolist()],
+        "expert_responsibility": [float(weight) for weight in expert_responsibilities.tolist()],
+    }
 
     heatmap_class_indices = sorted(
         present_classes.tolist(),
@@ -333,7 +293,7 @@ def _classifier_routing_wandb_payload(
         reverse=True,
     )[:max_heatmap_classes]
     if not heatmap_class_indices:
-        return payload
+        return summary
     heatmap_values = responsibilities[heatmap_class_indices].numpy()
     heatmap_class_names = glycans if glycan_compositions is None else glycan_compositions
     heatmap_labels = []
@@ -373,11 +333,14 @@ def _classifier_routing_wandb_payload(
         y=0.99,
     )
     try:
-        payload[f"{phase}/{routing_name}/top_classes_heatmap"] = wandb.Image(cluster_grid.fig)
+        heatmap_path = Path(heatmap_path)
+        heatmap_path.parent.mkdir(parents=True, exist_ok=True)
+        cluster_grid.savefig(heatmap_path, dpi=150)
+        summary["heatmap"] = str(heatmap_path)
     finally:
         plt.close(cluster_grid.fig)
 
-    return payload
+    return summary
 
 def prepare_batch(data, model_type):
 
@@ -465,9 +428,9 @@ def forward_training_batch(model, inputs, needs_embeddings=False, return_routing
 
 
 def train_model(model,dataloaders, criterion,optimizer, scheduler, glycans, num_epochs=None,
-                patience=None, log_to_wandb=True, num_classes=None, model_type=True, setting_name=None,
+                patience=None, num_classes=None, model_type=True, setting_name=None,
                 classifier_moe_aux_loss_weight=0.0, checkpoint_metadata=None,
-                glycan_compositions = None, save_dir = "./models", wandb_prefix = None, cand_mask = None,
+                glycan_compositions = None, save_dir = "./models", cand_mask = None,
                 transformer_moe_aux_loss_weight = 0.0, selection_metric = None):
     """
     Train a CNN, CNN2 or Transformer with SAM and optional MoE load balancing.
@@ -483,8 +446,10 @@ def train_model(model,dataloaders, criterion,optimizer, scheduler, glycans, num_
 
     Both SAM passes use auxiliary losses from that same forward pass.
     Validation uses the primary objective alone for early stopping.
-    Routing statistics are optional WandB diagnostics and do not control
-    regularization.
+    With a classifier MoE (MoC), the routing of every epoch and phase is
+    saved as a clustered heatmap (save_dir/metrics/CandyCrunch_routing_
+    <setting_name>/<phase>_epoch<NN>.png) and each expert's load goes into
+    the metrics JSON; these are diagnostics and do not control regularization.
     """
     since = time.time()
     early_stopping = EarlyStopping(patience=patience,verbose=True)
@@ -517,11 +482,6 @@ def train_model(model,dataloaders, criterion,optimizer, scheduler, glycans, num_
     if not uses_embedding_loss:
         cand_mask = torch.eye(num_classes, dtype=torch.bool, device=device) if cand_mask is None else cand_mask.to(device)
     output_dir = Path(save_dir)
-
-    def prefix_wandb_payload(payload):
-        if not wandb_prefix:
-            return payload
-        return {f"{wandb_prefix}/{key}": value for key, value in payload.items()}
     # ============================================================
     # Helper: unwrap DataParallel
     # ============================================================
@@ -540,9 +500,14 @@ def train_model(model,dataloaders, criterion,optimizer, scheduler, glycans, num_
         and getattr(base_model, "use_transformer_ff", False)
         and getattr(base_model, "encoder_type", None) == "moe"
     )
-    classifier_routing_enabled = log_to_wandb and classifier_moe_enabled and not uses_embedding_loss
+    # The classifier MoE's routing per class, saved each epoch as a clustered heatmap, with each expert's load in the metrics JSON
+    classifier_routing_enabled = classifier_moe_enabled and not uses_embedding_loss
     classifier_num_experts = (base_model.classifier_out.num_experts if classifier_routing_enabled else 0)
     classifier_routing_device = (next(base_model.parameters()).device if classifier_routing_enabled else None)
+    routing_dir = output_dir / "metrics" / f"CandyCrunch_routing_{setting_name}"
+    if classifier_routing_enabled:
+        for phase_metrics in (metrics_dict["train"], metrics_dict["val"]):
+            phase_metrics["classifier_routing"] = []
     # ============================================================
     # Helper: reduce auxiliary losses from forward outputs
     # ============================================================
@@ -568,28 +533,6 @@ def train_model(model,dataloaders, criterion,optimizer, scheduler, glycans, num_
         print(f"Validation set: {classes_in_val}/{num_classes} classes present ({val_total} total samples)")
         train_distribution = (calculate_class_distribution(dataloaders["train"], num_classes))
         print(f"Training set: {np.sum(train_distribution[0] > 0)}/{num_classes} classes present")
-        # ============================================================
-        # Log dataset statistics
-        # ============================================================
-        if log_to_wandb:
-            train_class_counts, train_total = (calculate_class_distribution(dataloaders["train"], num_classes))
-            wandb.log(prefix_wandb_payload({"dataset_stats/train_samples": train_total, "dataset_stats/val_samples": val_total,
-                       "dataset_stats/train_classes_present": np.sum(train_class_counts > 0),
-                       "dataset_stats/val_classes_present": classes_in_val,
-                       "dataset_stats/total_classes": num_classes}))
-            # --------------------------------------------------------
-            # Top 20 most frequent classes
-            # --------------------------------------------------------
-            top_classes_idx = np.argsort(train_class_counts)[-20:][::-1]
-            top_classes_data = []
-            for idx in top_classes_idx:
-                if train_class_counts[idx] > 0:
-                    class_name = (glycans[idx] if idx < len(glycans) else f"Class_{idx}")
-                    class_name = class_name[:40]
-                    top_classes_data.append([class_name, int(train_class_counts[idx])])
-            if top_classes_data:
-                class_table = wandb.Table(data = top_classes_data, columns = ["Class", "Train Count"])
-                wandb.log(prefix_wandb_payload({"top_20_classes": class_table}))
     # ============================================================
     # Print MoE configuration
     # ============================================================
@@ -779,27 +722,13 @@ def train_model(model,dataloaders, criterion,optimizer, scheduler, glycans, num_
             logging.info(message)
             print(message)
             # ========================================================
-            # WandB
+            # Classifier MoE routing: clustered heatmap and expert load
             # ========================================================
-            if log_to_wandb:
-                wandb_payload = {
-                    f"{phase}/loss": epoch_loss, f"{phase}/{primary_loss_name}": epoch_classification_loss,
-                    f"{phase}/classifier_moe_aux_loss": epoch_classifier_aux,
-                    f"{phase}/transformer_moe_aux_loss": epoch_transformer_aux, "epoch": epoch,
-                }
-                if not uses_embedding_loss:
-                    wandb_payload.update({
-                        f"{phase}/accuracy": epoch_acc, f"{phase}/mcc": epoch_mcc_final,
-                        f"{phase}/f1_score_macro": epoch_f1_macro_final,
-                        f"{phase}/f1_score_weighted": epoch_f1_weighted_final,
-                        f"{phase}/top5_accuracy": epoch_topk, f"{phase}/top10_accuracy": epoch_topk10,
-                    })
-                if selection_score is not None:
-                    wandb_payload[f"{phase}/{selection_name}"] = selection_score
-                if classifier_routing_enabled:
-                    wandb_payload.update(_classifier_routing_wandb_payload(phase, epoch, glycans, routing_class_sample_counts, routing_expert_selection_counts,
-                        routing_expert_responsibility_sums,glycan_compositions=glycan_compositions))
-                wandb.log(prefix_wandb_payload(wandb_payload))
+            if classifier_routing_enabled:
+                routing_summary = _classifier_routing_summary(phase, epoch, glycans, routing_class_sample_counts, routing_expert_selection_counts,
+                    routing_expert_responsibility_sums, routing_dir / f"{phase}_epoch{epoch:02d}.png", glycan_compositions=glycan_compositions)
+                if routing_summary:
+                    metrics_dict[phase]["classifier_routing"].append(routing_summary)
             # ========================================================
             # Save metrics
             # ========================================================
@@ -911,19 +840,6 @@ def train_model(model,dataloaders, criterion,optimizer, scheduler, glycans, num_
     plt.tight_layout()
     plt.savefig(plot_path, dpi=300, bbox_inches="tight")
     plt.close()
-    # ================================================================
-    # Save best model
-    # ================================================================
-    # ================================================================
-    # Final WandB logging
-    # ================================================================
-    if log_to_wandb:
-        best_payload = {"training_plots/loss_curves": wandb.Image(str(plot_path)), "best_metrics/best_val_loss": best_loss}
-        if not uses_embedding_loss:
-            best_payload["best_metrics/best_val_accuracy"] = float(best_acc)
-        wandb.log(prefix_wandb_payload(best_payload))
-        wandb.save(str(best_model_path))
-        wandb.save(str(metrics_path))
     # ================================================================
     # Restore best weights
     # ================================================================

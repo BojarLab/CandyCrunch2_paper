@@ -1,24 +1,22 @@
-# Usage: In the command terminal, navigate to the folder in which the TrainGlycoBertFull.py is saved
-# Run the below line in the command terminal by specifying the required model parameter
-# python TrainGlycoBertFull.py save_dir max_seq_length num_hidden_layers num_attention_heads hidden_size batch_size num_epochs [seeds]
+# Usage (from the repository root, or from any folder):
+# python glycotrans_training/Training_GlycoBert.py save_dir max_seq_length num_hidden_layers num_attention_heads hidden_size batch_size num_epochs [seeds]
 # seeds (optional): comma-separated random seeds, one model each (default 42,123,456,789,999)
 # Every argument is optional: those not given are the released GlycoBERT's (huggingface.co/CABSEL/glycobert):
 # max_seq_length 512, 12 layers, 12 attention heads, hidden size 768, 50 epochs, saved in
-# prepared_datasets_full20261109/glycobert_models; but batch size 64 rather than its 256, which needs more memory than two
-# 24 GB GPUs have (DataParallel splits the batch over all visible GPUs; about 11 GB each at 64 on two).
-# The corpus files (prepare_candycrunch_corpus.py) are read from the working directory, or from
-# prepared_datasets_full20261109/corpus_glycobert when the working directory has none
+# trained_models/glycobert_models; but batch size 128 rather than its 256, which needs more memory than two
+# 24 GB GPUs have (DataParallel splits the batch over all visible GPUs).
+# The corpus files (glycotrans_training/prepare_glycotrans_corpus.py) are read from the working directory, or from
+# glycotrans_training/corpus_glycobert when the working directory has none
 # Each input is re-pooled from a random subset of its member spectra every time it is drawn, as CandyCrunch's training
-# (training_utils.ResampledDataset, --resample-dataset avg), from the corpus' resample_inputs.pkl (training/resampled_dataset.py);
+# (training_utils.ResampledDataset, --resample-dataset avg), from the corpus' resample_inputs.pkl (glycotrans_training/resampled_dataset.py);
 # GLYCOTRANS_RESAMPLE=fixed trains on the fixed pooled spectra of the corpus' tensors instead, as the authors' script
 # The model of the last epoch will be saved in save_dir/SD<seed>/output_e<num_epochs>, with the vocabulary, the glycan of
 # each class (glycan_classes.pkl) and glycotrans_model.json (seed, epoch, and the corpus_info.json of
-# prepare_candycrunch_corpus.py), so the folder can be evaluated on its own
+# prepare_glycotrans_corpus.py), so the folder can be evaluated on its own (tests/evaluate_GlycoTrans_models.py)
 
 import pickle
 import torch
 from transformers import BertConfig, BertForSequenceClassification
-from glycotrans.MSTokenizer import GlycoBertTokenizer
 import torch.optim as optim
 import time
 import numpy as np
@@ -30,15 +28,20 @@ import random
 import shutil
 from math import ceil
 
-# training/resampled_dataset.py: CandyCrunch's member re-pooling for the MS sentences
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-# (PyCharm cannot see the sys.path line above; the import works when the script runs)
+# This folder (glycotrans_training/): the authors' MSTokenizer.py (as in glycotrans 0.1.2) and resampled_dataset.py, CandyCrunch's
+# member re-pooling for the MS sentences
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO_DIR = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+# (PyCharm cannot see the sys.path line above; the imports work when the script runs)
+# noinspection PyUnresolvedReferences
+from MSTokenizer import GlycoBertTokenizer
 # noinspection PyUnresolvedReferences
 from resampled_dataset import ResampledSentences, ResampledGlycoBertData
 
 # Get model hyperparameters from command line; those not given are the released GlycoBERT's
-DATASET_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'prepared_datasets_full20261109')
-defaults = [os.path.join(DATASET_DIR, 'glycobert_models'), 512, 12, 12, 768, 128, 50]
+CORPUS_DIR = os.path.join(HERE, 'corpus_glycobert')
+defaults = [os.path.join(REPO_DIR, 'trained_models', 'glycobert_models'), 512, 12, 12, 768, 128, 50]
 save_dir, max_seq_length, num_hidden_layers, num_attention_heads, hidden_size, batch_size, num_epochs = sys.argv[1:8] + defaults[len(sys.argv[1:8]):]
 save_dir = os.path.abspath(save_dir)
 max_seq_length = int(max_seq_length)
@@ -61,9 +64,9 @@ print(f"seeds = {seeds}")
 saveDir = save_dir                     # Trained models will be saved in the save_dir mentioned in the command line
 print(f"Output will be saved in = {saveDir}")
 
-# The corpus of prepare_candycrunch_corpus.py: the working directory's, else the default dataset's
+# The corpus of prepare_glycotrans_corpus.py: the working directory's, else glycotrans_training/corpus_glycobert
 if not os.path.exists('vocab_glycobert.txt'):
-    os.chdir(os.path.join(DATASET_DIR, 'corpus_glycobert'))
+    os.chdir(CORPUS_DIR)
 print(f"Corpus = {os.getcwd()}")
 
 # Specify the path where the vocab_glycobert.txt file was saved from PrepareTensors.ipynb
@@ -88,11 +91,11 @@ labels = torch.tensor(labels)
 
 if resample == 'avg':
     if not os.path.exists('resample_inputs.pkl'):
-        sys.exit("No resample_inputs.pkl in the corpus: run training/prepare_candycrunch_corpus.py again (or set GLYCOTRANS_RESAMPLE=fixed)")
+        sys.exit("No resample_inputs.pkl in the corpus: run glycotrans_training/prepare_glycotrans_corpus.py again (or set GLYCOTRANS_RESAMPLE=fixed)")
     with open('resample_inputs.pkl', 'rb') as file:
         sentences = ResampledSentences(pickle.load(file), tokenizer)
     if len(sentences) != len(labels):
-        sys.exit(f"resample_inputs.pkl has {len(sentences)} inputs, label.pkl {len(labels)}: run prepare_candycrunch_corpus.py again")
+        sys.exit(f"resample_inputs.pkl has {len(sentences)} inputs, label.pkl {len(labels)}: run glycotrans_training/prepare_glycotrans_corpus.py again")
 else:
     # Load train tensor
     train_file = 'full_tensor.pt'          # Specify the path where full_tensor.pt file was saved from PrepareTensors.ipynb
@@ -100,7 +103,7 @@ else:
     input_ids = train_tensor["token_ids"]
     attention_masks = train_tensor["attention_mask"]
 
-# The glycan of each class (glycan_classes.pkl of prepare_candycrunch_corpus.py); its length is the number of classes
+# The glycan of each class (glycan_classes.pkl of prepare_glycotrans_corpus.py); its length is the number of classes
 classes_file = 'glycan_classes.pkl'
 if os.path.exists(classes_file):
     with open(classes_file, 'rb') as file:
@@ -109,7 +112,7 @@ else:
     num_labels = int(labels.max()) + 1
 print('Number of glycan classes: ', num_labels)
 
-# corpus_info.json of prepare_candycrunch_corpus.py, saved with each model
+# corpus_info.json of prepare_glycotrans_corpus.py, saved with each model
 corpus_info = json.load(open('corpus_info.json')) if os.path.exists('corpus_info.json') else {}
 
 

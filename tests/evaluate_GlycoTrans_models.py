@@ -1,23 +1,25 @@
 """Evaluate trained GlycoBERT and GlycoBART models like CandyCrunch's checkpoints and add them to the benchmark plot.
 
-Train in the glycotrans repository (training/prepare_candycrunch_corpus.py, then glycobert/TrainGlycoBertFull.py and
-glycobart/TrainGlycoBartFull.py with the seeds), move the save folders (SD<seed>/output_e<n> of GlycoBERT, SD<seed>/epoch_<n> of
-GlycoBART, in any folder structure) into training/glycotrans_models/, and run from the repository root:
+Train with glycotrans_training/ (prepare_glycotrans_corpus.py, then Training_GlycoBert.py and Training_GlycoBart.py with the
+seeds): their save folders (SD<seed>/output_e<n> of GlycoBERT, SD<seed>/epoch_<n> of GlycoBART) go to trained_models/glycobert_models
+and trained_models/glycobart_models, where this script finds them (any folder structure under --models-dir). Run (the paths are
+relative to the repository, so from any folder):
 
-    python training/evaluate_GlycoTrans_models.py                # the last saved epoch of every seed
-    python training/evaluate_GlycoTrans_models.py --epoch all    # every saved epoch, one setting each
+    python tests/evaluate_GlycoTrans_models.py                # the last saved epoch of every seed
+    python tests/evaluate_GlycoTrans_models.py --epoch all    # every saved epoch, one setting each
 
 Use --dry-run to preview the sweep, or --force to refresh every score after an inference change. Run it with the Python you run
 evaluate_models.py with, with transformers installed (the version the models were trained with): the tests run in this Python,
 so CandyCrunch's models and these are scored with the same packages.
 
-Each model goes through evaluate_models.py's sweep: tests/test_CandyCrunch.py's accuracy test with the checkpoint plugin and
-training/glycotrans_adapter.py, which runs the model inside wrap_inference as a callable structure predictor, so it is scored on
-the same test runs, with the same candidate compositions and post-processing, as CandyCrunch's checkpoints. A model stands in the
-sweep as a small .pt written into its folder and named like CandyCrunch's checkpoints (GlycoBERT_E50_B64_GShS_avg_SD42_full20261109.pt,
-avg or fixed as the training spectra were resampled; its fingerprint follows the model weights). Scores go to <output-dir>/<setting>.csv
-(one row per test set, format and seed, e.g. GlycoBERT_E50_B64_GShS_avg_full20261109.csv) next to the CandyCrunch models' CSVs, evaluated seeds are recorded in
-evaluated_checkpoints.json and skipped next time, and tests/plot_model_metrics.py redraws the benchmark plot with them.
+Each model goes through evaluate_models.py's sweep: tests/test_CandyCrunch.py's accuracy test with the checkpoint plugin
+(candycrunch_training/checkpoint_plugin.py) and tests/glycotrans_adapter.py, which runs the model inside wrap_inference as a callable
+structure predictor, so it is scored on the same test runs, with the same candidate compositions and post-processing, as CandyCrunch's
+checkpoints. A model stands in the sweep as a small .pt written into its folder and named like CandyCrunch's checkpoints
+(GlycoBERT_E50_B128_GShS_avg_SD42_full20261109.pt, avg or fixed as the training spectra were resampled; its fingerprint follows the
+model weights). Scores go to <output-dir>/<setting>.csv (default Results/; one row per test set, format and seed, e.g.
+GlycoBERT_E50_B128_GShS_avg_full20261109.csv) next to the CandyCrunch models' CSVs, evaluated seeds are recorded in
+evaluated_checkpoints.json and skipped next time, and Results/plot_model_metrics.py redraws the benchmark plot with them.
 
 GlycoBART runs a 32-beam search per spectrum: on a GPU (CUDA when available) a model takes much longer than a CandyCrunch one.
 """
@@ -34,8 +36,9 @@ import sys
 
 from filelock import FileLock
 
-TRAINING_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(TRAINING_DIR))
+# tests/: evaluate_models.py and glycotrans_adapter.py, which pytest loads as a plugin from here
+TESTS_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(TESTS_DIR))
 import evaluate_models  # noqa: E402
 from evaluate_models import REPO_DIR, checkpoint_identity  # noqa: E402
 import glycotrans_adapter as adapter  # noqa: E402
@@ -64,17 +67,24 @@ def check_test_environment():
 
     evaluate_models runs the test in this Python (sys.executable), and one without CandyCrunch's packages fails every model the
     same way, so the modules the test files and the adapter import are imported once, before any model is tested."""
-    # The adapter's imports, and networkx, which CandyCrunch's structure matching imports when it runs
-    modules = {"pytest", "torch", "transformers", "candycrunch.checkpoint", "candycrunch.checkpoint_plugin", "candycrunch.prediction",
-               "networkx"}
+    # The adapter's imports, the checkpoint plugin of candycrunch_training/, and networkx, which CandyCrunch's structure matching
+    # imports when it runs
+    modules = {"pytest", "torch", "transformers", "candycrunch.checkpoint", "candycrunch.prediction", "checkpoint_plugin",
+               "checkpoint_context", "networkx"}
     for test_file in ("test_CandyCrunch.py", "conftest.py"):
-        for node in ast.parse((REPO_DIR / "tests" / test_file).read_text(encoding = "utf-8")).body:
+        path = REPO_DIR / "tests" / test_file
+        if not path.is_file():
+            continue
+        for node in ast.parse(path.read_text(encoding = "utf-8")).body:
             if isinstance(node, ast.Import):
                 modules.update(alias.name for alias in node.names)
             elif isinstance(node, ast.ImportFrom) and not node.level:
                 modules.add(node.module)
+    # As the tests will run: candycrunch_training/ and tests/ on PYTHONPATH
+    env = evaluate_models.test_environment()
+    env["PYTHONPATH"] = os.pathsep.join([env["PYTHONPATH"], str(TESTS_DIR)])
     check = subprocess.run([sys.executable, "-c", IMPORT_CHECK, *sorted(modules)], cwd = REPO_DIR, capture_output = True,
-                           text = True)
+                           text = True, env = env)
     try:
         result = json.loads(check.stdout.strip().splitlines()[-1])
     except (IndexError, ValueError):  # the interpreter itself failed
@@ -131,10 +141,10 @@ def find_models(models_dir: Path, epoch: str):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description = __doc__, formatter_class = argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--models-dir", type = Path, default = REPO_DIR / "training" / "glycotrans_models",
-                        help = "Folder holding the trained model folders (searched recursively).")
-    parser.add_argument("--output-dir", type = Path, default = REPO_DIR / "tests",
-                        help = "Folder for the accuracy CSVs, evaluation history, leaderboard, and plot (shared with evaluate_models.py).")
+    parser.add_argument("--models-dir", type = Path, default = evaluate_models.MODELS_DIR,
+                        help = "Folder holding the trained model folders (searched recursively; default: trained_models).")
+    parser.add_argument("--output-dir", type = Path, default = evaluate_models.RESULTS_DIR,
+                        help = "Folder for the accuracy CSVs, evaluation history and plot (shared with evaluate_models.py; default: Results).")
     parser.add_argument("--epoch", default = "last", help = "Epoch to evaluate of each seed: last (default), all, or a number.")
     parser.add_argument("--dry-run", action = "store_true", help = "Show which models would run or be skipped.")
     parser.add_argument("--force", action = "store_true", help = "Re-evaluate every model, including recorded seeds.")
@@ -146,6 +156,9 @@ def main() -> int:
         parser.error("--epoch takes last, all, or an epoch number")
     models_dir, output_dir = args.models_dir.expanduser().resolve(), args.output_dir.expanduser().resolve()
     if not args.dry_run:
+        if missing := evaluate_models.missing_test_files():
+            parser.error(f"Cannot score models: {', '.join(missing)} not found in {REPO_DIR} (CandyCrunch's accuracy test, which "
+                         "CandyCrunch's PyPI package does not include)")
         errors, versions = check_test_environment()
         if errors:
             parser.error(f"{sys.executable} cannot run CandyCrunch's accuracy test ({'; '.join(errors)}). Run this script with the "
@@ -156,8 +169,9 @@ def main() -> int:
         if not models_dir.is_dir():
             raise ValueError(f"Model directory does not exist: {models_dir}")
         checkpoints = find_models(models_dir, args.epoch)
-        # The accuracy tests (evaluate_models.run_accuracy_test) load the adapter as a pytest plugin
-        os.environ["PYTHONPATH"] = os.pathsep.join(filter(None, [str(TRAINING_DIR), os.environ.get("PYTHONPATH")]))
+        # The accuracy tests (evaluate_models.run_accuracy_test, which also puts candycrunch_training/ on PYTHONPATH) load the
+        # adapter as a pytest plugin from tests/
+        os.environ["PYTHONPATH"] = os.pathsep.join(filter(None, [str(TESTS_DIR), os.environ.get("PYTHONPATH")]))
         os.environ["PYTEST_PLUGINS"] = ",".join(filter(None, [os.environ.get("PYTEST_PLUGINS"), "glycotrans_adapter"]))
         if args.batch_size:
             os.environ["GLYCOTRANS_BATCH_SIZE"] = str(args.batch_size)

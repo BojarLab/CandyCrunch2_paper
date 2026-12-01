@@ -1,7 +1,9 @@
 """
-Helper script to convert the output of training/cc_training_data.py (train.pkl: labeled model inputs with their candidate
-sets; pretrain/<project>.pkl: unlabelled ones) into CandyCrunch-ready training pickles: X/y tuples for training_script.py,
-per-sample candidate masks and the pretraining inputs.  Adjust the paths in the configuration block before running.
+Helper script to convert the labeled model inputs in Final_Data/<train_dataset>.pkl (the output of CandyCrunch's training-data
+pipeline, cc_training_data.py: labeled model inputs with their candidate sets) into CandyCrunch-ready training pickles in
+splits/prepared_datasets_<train_dataset>/: X/y tuples for candycrunch_training/training_script.py, per-sample candidate masks,
+the full train/test tables (train_second/test_second, which glycotrans_training/prepare_glycotrans_corpus.py reads) and the runs
+of each split. Run it from anywhere (python 1-build_training_pickles.py); the paths are relative to this file.
 """
 
 import json
@@ -18,11 +20,13 @@ from glycowork.motif.processing import canonicalize_composition
 # train_dataset="full20261109"
 # pretrain_dataset="Prefull20261109"
 
+REPO_DIR = Path(__file__).resolve().parent
+
 train_dataset="full20261109"
 pretrain_dataset="Prefull20261109"
-cc_training_dir = Path("./final_Data")
+cc_training_dir = REPO_DIR / "Final_Data"
 exclude_projects = set()               # GlycoPost_IDs left out of training and pretraining
-output_dir = Path(f"prepared_datasets_{train_dataset}")
+output_dir = REPO_DIR / "splits" / f"prepared_datasets_{train_dataset}"
 test_size = 0.15
 random_state = 42
 
@@ -128,12 +132,12 @@ test_df = downcast_numeric(test_df)
 
 print("Writing intermediate dataframes")
 output_dir.mkdir(parents=True, exist_ok=True)
-train_df.to_pickle("splits"/output_dir / "train_second_GShS.pkl")
-test_df.to_pickle("splits"/output_dir / "test_second_GShS.pkl")
-# Each split's runs, so contrastive pretraining can leave the validation runs out (training/pretraining.py, fine_tuning_validation_runs)
+train_df.to_pickle(output_dir / "train_second_GShS.pkl")
+test_df.to_pickle(output_dir / "test_second_GShS.pkl")
+# Each split's runs, so contrastive pretraining can leave the validation runs out (candycrunch_training/pretraining.py, fine_tuning_validation_runs)
 for split_name, split_df in (("train", train_df), ("test", test_df)):
     runs = sorted({(str(project), str(filename)) for project, filename in zip(split_df["GlycoPost_ID"], split_df["filename"])})
-    with open("splits"/output_dir / f"runs_{split_name}_GShS.json", "w") as fh:
+    with open(output_dir / f"runs_{split_name}_GShS.json", "w") as fh:
         json.dump(runs, fh, indent = 1)
 
 print("Serialising tuples for CandyCrunch")

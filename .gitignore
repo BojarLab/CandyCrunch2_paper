@@ -244,4 +244,3 @@ tests/data/**
 tests/.evaluate_models.lock
 Results/.evaluate_models.lock
 **/evaluate_models_*/
-wandb/

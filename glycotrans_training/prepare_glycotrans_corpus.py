@@ -1,19 +1,17 @@
 """GlycoBERT and GlycoBART training files from a CandyCrunch prepared dataset: GenerateMSCorpus.ipynb and PrepareTensor(s).ipynb
-run on prepared_datasets_<dataset>/train_second_GShS.pkl, the labeled inputs of CandyCrunch's training split.
+run on splits/prepared_datasets_<dataset>/train_second_GShS.pkl, the labeled inputs of CandyCrunch's training split.
 
-    python training/prepare_candycrunch_corpus.py                 # prepared_datasets_full20261109
+    python glycotrans_training/prepare_glycotrans_corpus.py       # splits/prepared_datasets_full20261109
 
-writes <dataset-dir>/corpus_glycobert/ and <dataset-dir>/corpus_glycobart/, each holding what its training script reads from the
-working directory, so training runs inside them (the paper's settings; one model per seed, 42,123,456,789,999 unless an eighth
-argument such as 42,123 names others):
+writes glycotrans_training/corpus_glycobert/ and glycotrans_training/corpus_glycobart/ (--output-dir), each holding what its training
+script reads; the training scripts read them from there unless the working directory holds a corpus (the paper's settings; one model
+per seed, 42,123,456,789,999 unless an eighth argument such as 42,123 names others):
 
-    cd prepared_datasets_full20261109/corpus_glycobert
-    python ../../training/glycobert/TrainGlycoBertFull.py <save_dir> 512 12 12 768 256 50
-    cd ../corpus_glycobart
-    python ../../training/glycobart/TrainGlycoBartFull.py <save_dir> 12 12 16 768 80 30
+    python glycotrans_training/Training_GlycoBert.py              # saved in trained_models/glycobert_models
+    python glycotrans_training/Training_GlycoBart.py              # saved in trained_models/glycobart_models
 
 The last epoch of each seed is saved as <save_dir>/SD<seed>/output_e<n> (GlycoBERT) or epoch_<n> (GlycoBART), a folder that
-CandyCrunch-vahid2/training/evaluate_GlycoTrans_models.py evaluates once it is moved into CandyCrunch-vahid2/training/glycotrans_models/.
+tests/evaluate_GlycoTrans_models.py finds anywhere under trained_models/ and evaluates.
 
 corpus_glycobert: full_corpus_mz.txt, vocab_glycobert.txt, label.pkl, glycan_classes.pkl (the glycan of each label), full_tensor.pt
 corpus_glycobart: full_corpus_mz_bart.txt, full_corpus_glycan.txt, vocab_glycobart.txt, glycans.pkl (the glycans of its targets),
@@ -23,20 +21,20 @@ random subset of members each time the input is drawn, as CandyCrunch's training
 training scripts save with each model.
 
 The MS sentences are GenerateMSCorpus' (generate_corpus_mz, process_peak_d, its m/z and RT bins) of the inputs CandyCrunch's model
-gets, so that CandyCrunch's evaluation (CandyCrunch-vahid2/training/glycotrans_adapter.py) writes the same sentences at inference:
+gets, so that CandyCrunch's evaluation (tests/glycotrans_adapter.py) writes the same sentences at inference:
   - LC_type, mode, modification, trap and glycan_type: the codes CandyCrunch's model gets (lc, mode, modification, trap and
     glycan_type in the table, as X_train holds them), written as the words below. lc, mode, modification and trap are coded as
-    process_for_inference codes them. glycan_type is the label's glycowork class (data_processing/merge_train_pretrain.py,
-    get_glycan_label: O 0, N 1, free or lipid 2, any other 3), whereas process_for_inference codes the run's class (O 0, N 1,
+    process_for_inference codes them. glycan_type is the label's glycowork class (as the data processing that built Final_Data
+    codes it, get_glycan_label: O 0, N 1, free or lipid 2, any other 3), whereas process_for_inference codes the run's class (O 0, N 1,
     free or lipid 2), so 3 only occurs in training, for CandyCrunch's model as for these
   - ionization and fragmentation: one word each, as CandyCrunch's pipeline gives a model neither
   - the RT word from RT2, the RT CandyCrunch's model gets (divided by max(the run's last RT, 30), as GenerateMSCorpus divides it)
   - the peaks of peak_d, a dict in these tables: GenerateMSCorpus' process_peak_d only reads it from a str (ast.literal_eval) and
     would leave every sentence without peaks
-build_training_pickles.py stores m/z and RT2 as float32; corpus_info.json records their types, so the adapter rounds its inputs
+1-build_training_pickles.py stores m/z and RT2 as float32; corpus_info.json records their types, so the adapter rounds its inputs
 the same way before binning them.
 GlycoBERT's classes are the training glycans in sorted order, as GenerateMSCorpus numbers them. GlycoBART's targets are the antennae
-of glycans_antennae_generated.csv (create_glycan_antennae.py), without the glycans with curly brackets, as GenerateMSCorpus removes them.
+of glycans_antennae_generated.csv (create_antennae.py), without the glycans with curly brackets, as GenerateMSCorpus removes them.
 """
 
 import argparse
@@ -48,13 +46,17 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import torch
-from glycotrans.MSTokenizer import GlycoBartTokenizer, GlycoBertTokenizer
 
-# (training/, this script's folder, is on sys.path when it runs)
+# (glycotrans_training/, this script's folder, is on sys.path when it runs): the authors' MSTokenizer.py, as in glycotrans 0.1.2,
+# and resampled_dataset.py
+# noinspection PyUnresolvedReferences
+from MSTokenizer import GlycoBartTokenizer, GlycoBertTokenizer
 # noinspection PyUnresolvedReferences
 from resampled_dataset import build_inputs, select_inputs
 
-DATASET_DIR = Path("./../splits/prepared_datasets_full20261109")
+HERE = Path(__file__).resolve().parent
+REPO_DIR = HERE.parent
+DATASET_DIR = REPO_DIR / "splits" / "prepared_datasets_full20261109"
 SPLIT = "GShS"
 # Bumped whenever the sentence changes; the evaluation adapter only reads models trained on its own sentence
 SENTENCE = "candycrunch-1"
@@ -286,15 +288,17 @@ def glycobart(df, antennae_csv, out, max_seq_length, info, resample):
 
 def main():
     parser = argparse.ArgumentParser(description = __doc__, formatter_class = argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--dataset-dir", type = Path, default = DATASET_DIR, help = "a CandyCrunch prepared dataset (train_second_GShS.pkl)")
-    parser.add_argument("--antennae-csv", type = Path, default = None, help = "default: <./>/glycans_antennae_generated.csv")
-    parser.add_argument("--output-dir", type = Path, default = None, help = "default: <./>; gets corpus_glycobert/ and corpus_glycobart/")
+    parser.add_argument("--dataset-dir", type = Path, default = DATASET_DIR,
+                        help = "a CandyCrunch prepared dataset (train_second_GShS.pkl); default: splits/prepared_datasets_full20261109")
+    parser.add_argument("--antennae-csv", type = Path, default = None, help = "default: glycotrans_training/glycans_antennae_generated.csv")
+    parser.add_argument("--output-dir", type = Path, default = None,
+                        help = "default: glycotrans_training/; gets corpus_glycobert/ and corpus_glycobart/")
     parser.add_argument("--models", nargs = "+", choices = ["GlycoBERT", "GlycoBART"], default = ["GlycoBERT", "GlycoBART"])
     parser.add_argument("--max-seq-length", type = int, default = 512)
     args = parser.parse_args()
     dataset_dir = args.dataset_dir.expanduser().resolve()
-    antennae_csv = (args.antennae_csv or Path("./glycans_antennae_generated.csv")).expanduser().resolve()
-    output_dir = (args.output_dir or Path(".")).expanduser().resolve()
+    antennae_csv = (args.antennae_csv or HERE / "glycans_antennae_generated.csv").expanduser().resolve()
+    output_dir = (args.output_dir or HERE).expanduser().resolve()
     if "GlycoBART" in args.models and not antennae_csv.is_file():
         parser.error(f"No antenna file at {antennae_csv} (--antennae-csv)")
 
@@ -309,7 +313,7 @@ def main():
     resample = build_inputs(table["peak_d"].tolist(), member_lists, df[PREFIX_COLUMNS].agg(' '.join, axis = 1).tolist(),
                             df["binned_mz"].tolist())
     del member_lists
-    # The types the precursor m/z and RT2 were binned from (float32 after build_training_pickles' downcast_numeric)
+    # The types the precursor m/z and RT2 were binned from (float32 after 1-build_training_pickles' downcast_numeric)
     dtypes = {"m/z": str(table["m/z" if "m/z" in table.columns else "reducing_mass"].dtype), "RT2": str(table["RT2"].dtype)}
     del table
     empty = int((df['binned_mz'].map(len) == 0).sum())

@@ -2,7 +2,7 @@
 
 Each input of CandyCrunch's training table is a pooled spectrum: the MS2 spectra (members) of one precursor merged into peak_d.
 CandyCrunch's ResampledDataset re-pools a random subset of an input's members each time the input is drawn; inputs with fewer than
-two members keep their pooled spectrum. This does the same for the MS sentences of prepare_candycrunch_corpus.py.
+two members keep their pooled spectrum. This does the same for the MS sentences of prepare_glycotrans_corpus.py.
 
 The table keeps the members only in CandyCrunch's 2048 bins (member_inputs: per bin of about 1.45 Da the summed intensity of the
 member's peaks), not as peaks. A re-pooled spectrum is therefore the pooled peak_d, at its full m/z resolution, with the peaks of each
@@ -12,7 +12,7 @@ peak_d's ratios. The sentence is then made as for the fixed corpus (GenerateMSCo
 most intense first, as 0.3 Da m/z words) after the same nine words, and tokenized as the authors' tokenizers encode (start word, words,
 end word, cut or padded to max_seq_length).
 
-prepare_candycrunch_corpus.py writes resample_inputs.pkl (build_inputs) beside each corpus; the training scripts read it with
+prepare_glycotrans_corpus.py writes resample_inputs.pkl (build_inputs) beside each corpus; the training scripts read it with
 ResampledSentences and train on ResampledGlycoBertData or ResampledGlycoBartData.
 """
 
@@ -113,7 +113,7 @@ class ResampledSentences:
 
     def __init__(self, data, tokenizer):
         if data.get("version") != VERSION:
-            raise ValueError("resample_inputs.pkl of another version: run training/prepare_candycrunch_corpus.py again")
+            raise ValueError("resample_inputs.pkl of another version: run glycotrans_training/prepare_glycotrans_corpus.py again")
         self.__dict__.update({key: value for key, value in data.items() if key != "prefix"})
         vocab, special = tokenizer.vocab, tokenizer.special_tokens
         unk = vocab[special['unk_token']]
