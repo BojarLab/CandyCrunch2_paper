@@ -207,7 +207,7 @@ def load_pretraining_pool(source, supervised = False, min_score_gap = 1.0):
 
 def fine_tuning_validation_runs(dataset_dir, split):
     """(GlycoPost_ID, filename) of every run in the fine-tuning validation split, so pretraining can leave them out: runs_test_<split>.json, which
-    1-build_training_pickles.py writes, else read once from test_second_<split>.pkl and cached as that file; None when neither exists."""
+    build_training_pickles.py writes, else read once from test_second_<split>.pkl and cached as that file; None when neither exists."""
     dataset_dir = Path(dataset_dir)
     cache = dataset_dir / f"runs_test_{split}.json"
     if cache.is_file():

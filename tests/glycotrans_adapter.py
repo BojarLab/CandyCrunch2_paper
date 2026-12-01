@@ -233,7 +233,7 @@ class GlycoTransModel:
     def __init__(self, model_class, model, tokenizer, glycans, device, info):
         self.model_class, self.model, self.tokenizer, self.device, self.info = model_class, model, tokenizer, device, info
         self.glycans = list(glycans)
-        # 1-build_training_pickles stores m/z and RT2 as float32; the corpus was binned from these
+        # build_training_pickles stores m/z and RT2 as float32; the corpus was binned from these
         dtypes = info.get("dtypes", {})
         self.mz_dtype, self.rt_dtype = np.dtype(dtypes.get("m/z", "float64")), np.dtype(dtypes.get("RT2", "float64"))
         self.batch_size = int(os.environ.get("GLYCOTRANS_BATCH_SIZE", 256))

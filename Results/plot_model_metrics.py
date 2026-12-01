@@ -18,6 +18,7 @@ CNN2_SETTING = "GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH
 MODEL_LABELS = {
     "CNN_ShCl_GShS_CMLOSS_NoCS_avg_full20261109": "CNN(2024)",
     "GlycoBERT_E50_B128_GShS_avg_full20261109": "GlycoBERT",
+    "GlycoBART_E30_B64_GShS_avg_full20261109": "GlycoBART",
     "CNN_ShCl_GShS_CMLOSS_NoCS_UnsupConPtE10T0.1_avg_full20261109": "CNN(2024) + pretraining",
     f"CNN2_ShCl_{CNN2_SETTING}_avg_full20261109": "CNN2",
     f"CNN2_ShCl_{CNN2_SETTING}_UnsupConPtE10T0.1_avg_full20261109": "CNN2 + pretraining",
@@ -147,9 +148,10 @@ def nice_step(span: float) -> float:
 
 
 def plot(
-    means: pd.DataFrame, deviations: pd.DataFrame, pvalues: pd.DataFrame, test: str, seed_counts: list[int], output: Path,
+    means: pd.DataFrame, deviations: pd.DataFrame, pvalues: pd.DataFrame, test: str, seed_counts: list[int], output: Path | None,
     figure: Figure = SCORES,
-) -> None:
+) -> vc.Figure:
+    """Draw the bars, save them to output unless it is None, and return the figure (which a notebook shows)."""
     model_labels = [
         fill(f"{name.replace('_', ' ')} ({count} {'seed' if count == 1 else 'seeds'})", width=52)
         for name, count in zip(means.index, seed_counts)
@@ -201,7 +203,9 @@ def plot(
     ax.set_xlabel(figure.xlabel)
     ax.grid()
     ax.legend("below")
-    fig.save(output, dpi=200)
+    if output is not None:
+        fig.save(output, dpi=200)
+    return fig
 
 
 def main(figure: Figure = SCORES, description: str = __doc__) -> None:

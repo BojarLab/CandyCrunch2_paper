@@ -140,7 +140,7 @@ def load_dataset_inputs(source, targets=None, composition_vectors=None, default_
         composition_vectors = np.asarray(composition_vectors, dtype=np.float32)
     result = []
     for index, sample in enumerate(inputs):
-        # 1-build_training_pickles.py keeps unlabeled spectra sparse in eight-field tuples.
+        # build_training_pickles.py keeps unlabeled spectra sparse in eight-field tuples.
         if len(sample) == 8:
             sparse = sample[0]
             occupied = np.asarray(sparse[0], dtype=np.intp)

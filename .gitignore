@@ -244,3 +244,5 @@ tests/data/**
 tests/.evaluate_models.lock
 Results/.evaluate_models.lock
 **/evaluate_models_*/
+# Scores of a local re-run (README: Data and trained models), kept beside the paper's
+Results/reproduced/

@@ -6,39 +6,82 @@ Code, data, and reproducible analyses accompanying the CandyCrunch2 paper.
 | Folder / file | Contents |
 |---|---|
 | `Final_Data/` | Labelled (`full<date>.pkl`) and unlabelled pretraining (`Prefull<date>*.pkl`) model inputs |
-| `1-build_training_pickles.py` | Builds the run-level train/validation split in `splits/` from `Final_Data/` |
+| `build_training_pickles.py` | Builds the run-level train/validation split in `splits/` from `Final_Data/` |
 | `splits/prepared_datasets_<dataset>/` | Training and validation inputs of all models |
 | `candycrunch_training/` | CandyCrunch training (`training_script.py`), contrastive pretraining, losses, the model definitions the checkpoints were trained with, and the checkpoint plugin used for scoring |
 | `glycotrans_training/` | GlycoBERT and GlycoBART training on the same split (see below) |
 | `trained_models/` | Trained models: `CandyCrunch_*.pt`, `glycobert_models/`, `glycobart_models/` |
 | `tests/` | Evaluation: `evaluate_models.py` (CandyCrunch checkpoints), `evaluate_GlycoTrans_models.py` with `glycotrans_adapter.py` (GlycoBERT/GlycoBART), test runs in `tests/data/` |
-| `Results/` | Benchmark scores per model setting (`<setting>.csv`, one row per test set, format and seed) and the plotting scripts |
+| `Results/` | Benchmark scores per model setting (`<setting>.csv`, one row per test set, format and seed), the plotting scripts, and `results_report.ipynb`, the notebook that reports them |
 
 Inference runs on CandyCrunch and glycowork from PyPI (`requirements.txt`, `environment.yml`); the CandyCrunch checkpoints in
 `trained_models/` load with CandyCrunch's own `candycrunch.checkpoint.load_checkpoint`. All scripts resolve their default paths
-from their own location, so they can be run from any folder. `Final_Data/`, `splits/`, `trained_models/`, the GlycoTrans corpora
-and the raw test files are too large for git and are not tracked (`.gitignore`).
+from their own location, so they can be run from any folder. `Final_Data/`, `splits/`, `trained_models/` and the raw test files
+are too large for git (`.gitignore`) and are on Zenodo (see [Data and trained models](#data-and-trained-models-zenodo)); the
+GlycoTrans corpora are rebuilt from the split.
 
 Training writes each model's metrics (`trained_models/metrics/`: a JSON of the per-epoch scores and a loss/accuracy plot); a model
 with a mixture-of-experts classifier (MoC) also gets the clustered heatmap of its classifier routing for every epoch
 (`trained_models/metrics/CandyCrunch_routing_<setting>/`).
 
+## Data and trained models (Zenodo)
+
+The data, the train/validation split, the trained models and the raw test runs are too large for git. They are on Zenodo:
+**DOI: [10.5281/zenodo.XXXXXXX](https://doi.org/10.5281/zenodo.XXXXXXX)** <!-- TODO: replace XXXXXXX with the Zenodo record's number -->
+
+| Archive | Unpacks to | Contents | Needed to |
+|---|---|---|---|
+| `Final_Data.zip` | `Final_Data/` | `full20261109.pkl` (labelled training spectra) and `Prefull20261109_score10.pkl` (pretraining spectra) | rebuild the split, pretrain |
+| `splits.zip` | `splits/prepared_datasets_full20261109/` | the train/validation split every model was trained on | train any model |
+| `trained_models.zip` | `trained_models/` | the 40 CandyCrunch checkpoints, GlycoBERT and GlycoBART | score the released models |
+| `tests_data.zip` | `tests/data/` | the raw test runs (mzML, raw, xlsx) beside their ground-truth tables (`df_mz_*.csv`, already in git) | score any model |
+
+Download the archives and unpack each at the repository root, which puts the folders in place:
+
+```bash
+cd CandyCrunch2_paper
+RECORD=XXXXXXX   # the number at the end of the Zenodo DOI
+for archive in Final_Data splits trained_models tests_data; do
+    curl -L -o "$archive.zip" "https://zenodo.org/records/$RECORD/files/$archive.zip?download=1"
+    unzip -n "$archive.zip"   # -n keeps the files already there, such as the df_mz_*.csv tables from git
+done
+```
+
+What each step needs:
+
+- **The paper's figures and statistics** (`Results/results_report.ipynb`, `Results/plot_model_metrics.py`): nothing to download;
+  they read `Results/*.csv`, which are in git.
+- **Scoring the released models**: `trained_models/` and `tests/data/`. Writing the scores to a folder of their own keeps the
+  paper's beside them for comparison (`Results/reproduced/` is not tracked by git):
+
+  ```bash
+  python tests/evaluate_models.py --output-dir Results/reproduced
+  python tests/evaluate_GlycoTrans_models.py --output-dir Results/reproduced
+  ```
+
+  The notebook reports them with `SCORES_DIR = RESULTS_DIR / "reproduced"`.
+- **Retraining** (see [Training the CandyCrunch models](#training-the-candycrunch-models)): `splits/` and, for the pretrained
+  settings, `Final_Data/Prefull20261109_score10.pkl`. `Final_Data/full20261109.pkl` is needed only to rebuild the split with
+  `build_training_pickles.py` (it draws the same split, with `random_state = 42`).
+
 ## Workflow
 
 ```bash
-python 1-build_training_pickles.py                    # Final_Data/ -> splits/prepared_datasets_full20261109/
+python build_training_pickles.py                      # Final_Data/ -> splits/prepared_datasets_full20261109/
 python candycrunch_training/training_script.py --dataset full20261109 --split GShS ...   # -> trained_models/ (see below)
 python tests/evaluate_models.py                       # scores trained_models/CandyCrunch_*.pt -> Results/
 python tests/evaluate_GlycoTrans_models.py            # scores trained_models/glycobert_models, glycobart_models -> Results/
 python Results/plot_model_metrics.py                  # Results/model_metrics.png
 ```
 
+`Results/results_report.ipynb` then reports the scores in tables, statistical tests and figures (see [Results report](#results-report)).
+
 Each checkpoint keeps the full argument list it was trained with (`training_args`).
 
 ## Training the CandyCrunch models
 
 `trained_models/` holds eight CandyCrunch settings, each trained with five seeds (42, 123, 456, 789, 999). The commands below
-retrain them, one setting per command. Run them from the repository root, after `1-build_training_pickles.py` has written
+retrain them, one setting per command. Run them from the repository root, after `build_training_pickles.py` has written
 `splits/prepared_datasets_full20261109/`:
 
 ```bash
@@ -96,6 +139,27 @@ The commands only train (`--no-test-after-training`). Then score the new checkpo
 ```bash
 python tests/evaluate_models.py   # re-scores the checkpoints that changed since it last scored them -> Results/<setting>.csv, model_metrics.png
 ```
+
+## Results report
+
+`Results/results_report.ipynb` reports the scores in `Results/`, with figures drawn by
+[viscose](https://github.com/BojarLab/viscose), BojarLab's plotting library (installed with candycrunch and glycowork). It needs
+no download. Open it with Jupyter, VS Code or PyCharm in the repository's environment (`ipykernel` is in `requirements.txt`) and
+run all cells. Its tests and bar charts are `plot_model_metrics.py`'s own functions, so its numbers are the scripts'. It shows:
+
+1. The score files, and every model's mean ± SD across seeds for F1, precision, recall and the three error counts.
+2. The bar charts of `plot_model_metrics.py` and `plot_model_errors.py`.
+3. Every training seed's scores for the eight CandyCrunch settings.
+4. Every model tested against CNN(2024): Welch's t-test on the seed means, a paired t-test by seed, and a Wilcoxon signed-rank
+   test over the test sets, with Holm's correction over F1, precision and recall.
+5. The ablations (pretraining, encoder, MoE head, shared expert) as a forest plot of the F1 change.
+6. Each test set: every model's F1 change against CNN(2024), CandyCrunch2's change per test set, and that change with each test
+   set left out.
+7. F1 by glycan class (from `tests/test_CandyCrunch.py`) and by input format.
+8. A short summary generated from the tables.
+
+Figures (PNG and PDF) go to `Results/figures/`, tables (CSV) to `Results/tables/`. To report a re-run, set
+`SCORES_DIR = RESULTS_DIR / "reproduced"` in the first code cell; its figures and tables then go to `Results/reproduced/`.
 
 ## GlycoTrans training pipeline
 

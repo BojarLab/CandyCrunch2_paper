@@ -81,7 +81,7 @@ def resolve_prepared_dataset_dir(dataset):
     dataset_path = Path(dataset)
     if dataset_path.exists():
         return dataset_path
-    # splits/ (where 1-build_training_pickles.py writes them) first, then the working directory and this folder
+    # splits/ (where build_training_pickles.py writes them) first, then the working directory and this folder
     base_dirs = [REPO_DIR / "splits", Path("."), TRAINING_DIR]
     for base_dir in base_dirs:
         exact = base_dir / f"prepared_datasets_{dataset}"
@@ -100,7 +100,7 @@ def resolve_prepared_dataset_dir(dataset):
     raise ValueError(f"Prepared dataset {dataset!r} is ambiguous: {names}")
 
 
-# Positions of the instrument codes (ion mode, LC, derivatization, mass analyzer) in the input tuples (1-build_training_pickles.FEATURE_COLUMNS)
+# Positions of the instrument codes (ion mode, LC, derivatization, mass analyzer) in the input tuples (build_training_pickles.FEATURE_COLUMNS)
 INSTRUMENT_POSITIONS = {"mode": 5, "lc": 6, "modification": 7, "trap": 8}
 
 
@@ -113,7 +113,7 @@ def count_instruments(samples):
             codes = tuple(int(code) for code in codes)
         except (TypeError, ValueError):
             raise ValueError(f"Instrument codes {codes} (mode, lc, modification, trap) are not all integers: re-encode the prepared dataset "
-                             f"(1-build_training_pickles.py) before routing by instrument.") from None
+                             f"(build_training_pickles.py) before routing by instrument.") from None
         counts[codes] = counts.get(codes, 0) + 1
     return counts
 

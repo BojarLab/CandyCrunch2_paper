@@ -31,7 +31,7 @@ gets, so that CandyCrunch's evaluation (tests/glycotrans_adapter.py) writes the 
   - the RT word from RT2, the RT CandyCrunch's model gets (divided by max(the run's last RT, 30), as GenerateMSCorpus divides it)
   - the peaks of peak_d, a dict in these tables: GenerateMSCorpus' process_peak_d only reads it from a str (ast.literal_eval) and
     would leave every sentence without peaks
-1-build_training_pickles.py stores m/z and RT2 as float32; corpus_info.json records their types, so the adapter rounds its inputs
+build_training_pickles.py stores m/z and RT2 as float32; corpus_info.json records their types, so the adapter rounds its inputs
 the same way before binning them.
 GlycoBERT's classes are the training glycans in sorted order, as GenerateMSCorpus numbers them. GlycoBART's targets are the antennae
 of glycans_antennae_generated.csv (create_antennae.py), without the glycans with curly brackets, as GenerateMSCorpus removes them.
@@ -313,7 +313,7 @@ def main():
     resample = build_inputs(table["peak_d"].tolist(), member_lists, df[PREFIX_COLUMNS].agg(' '.join, axis = 1).tolist(),
                             df["binned_mz"].tolist())
     del member_lists
-    # The types the precursor m/z and RT2 were binned from (float32 after 1-build_training_pickles' downcast_numeric)
+    # The types the precursor m/z and RT2 were binned from (float32 after build_training_pickles' downcast_numeric)
     dtypes = {"m/z": str(table["m/z" if "m/z" in table.columns else "reducing_mass"].dtype), "RT2": str(table["RT2"].dtype)}
     del table
     empty = int((df['binned_mz'].map(len) == 0).sum())
