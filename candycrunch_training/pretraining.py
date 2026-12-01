@@ -444,8 +444,8 @@ class ProjectionHeadModel(torch.nn.Module):
         self.backbone = backbone
         self.projection_head = torch.nn.Sequential(torch.nn.Linear(embedding_dim, embedding_dim), torch.nn.ReLU(),
                                                    torch.nn.Linear(embedding_dim, projection_dim))
-        # train_model and forward_training_batch read these off the model; the aux-loss getters only tell which outputs forward returns
-        for name in ("classifier_moe", "use_transformer_ff", "encoder_type", "get_classifier_aux_loss", "get_transformer_aux_loss"):
+        # train_model and forward_training_batch read these off the model; the aux-loss getter only tells which outputs forward returns
+        for name in ("classifier_moe", "get_classifier_aux_loss"):
             if hasattr(backbone, name):
                 setattr(self, name, getattr(backbone, name))
 

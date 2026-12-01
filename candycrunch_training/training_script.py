@@ -20,12 +20,6 @@ from glycowork.motif.graph import compare_glycans
 import pandas as pd
 from model import CandyCrunch_CNN,CandyCrunch_CNN2, GLYCAN_CLASS_EXPERTS, INSTRUMENT_CODES, SimpleDataset, transform_mz, transform_rt
 from model import RESIDUE_DILATION_SCHEDULES, residue_dilations
-# The Transformer is not one of this repository's models: its module (candycrunch/transformer.py of CandyCrunch's development
-# repository) is in neither this folder nor CandyCrunch's PyPI package, so --model Transformer only runs where it is importable
-try:
-    from transformer import CandyCrunch_Transformer
-except ImportError:
-    CandyCrunch_Transformer = None
 from glycowork.motif.annotate import annotate_dataset, get_k_saccharides
 from glycowork.motif.tokenization import glycan_to_composition
 from sklearn.metrics import pairwise_distances
@@ -82,15 +76,6 @@ def set_seed(seed):
     random.seed(seed)
     torch.backends.cudnn.deterministic = True
     torch.backends.cudnn.benchmark = False
-
-def resolve_transformer_peak_hidden_dim(args):
-    if args.peak_hidden_dim is not None:
-        return args.peak_hidden_dim
-    if args.ff_dim is not None:
-        return args.ff_dim // 2
-    if args.nheads is None:
-        return None
-    return args.nheads * 64
 
 def resolve_prepared_dataset_dir(dataset):
     dataset_path = Path(dataset)
@@ -176,7 +161,7 @@ def schedule_dilations(schedule, input_dim=2048):
 # ================================================================
 # Fine-tuning from a saved pretraining checkpoint (--init-from-pretrained)
 # ================================================================
-MODEL_CLASSES = {"CNN": CandyCrunch_CNN, "CNN2": CandyCrunch_CNN2, "Transformer": CandyCrunch_Transformer}
+MODEL_CLASSES = {"CNN": CandyCrunch_CNN, "CNN2": CandyCrunch_CNN2}
 # The settings the run name gives the pretraining by (_UnsupConPtE30T0.1_PtAdamW)
 PRETRAINING_NAME_ARGS = ("sup_pretraining", "unsup_pretraining", "pretraining_epochs", "supcon_temperature", "pretraining_optimizer")
 
@@ -269,10 +254,8 @@ def check_pretrained_data(checkpoint, path, dataset_tag, glycans, comp_vector_or
 
 def main(args, model_dir=REPO_DIR / "trained_models"):
     set_seed(args.current_seed)
-    if args.model not in {"CNN", "CNN2", "Transformer"}:
-        raise ValueError(f"Unknown model={args.model!r}. Expected 'CNN', 'CNN2', or 'Transformer'.")
-    if args.model == "Transformer" and CandyCrunch_Transformer is None:
-        raise ValueError("--model Transformer needs CandyCrunch_Transformer (transformer.py), which is not part of this repository.")
+    if args.model not in {"CNN", "CNN2"}:
+        raise ValueError(f"Unknown model={args.model!r}. Expected 'CNN' or 'CNN2'.")
     if args.model == "CNN2":
         args.dilations = dilation_schedule(args.dilations)
         if args.dilations == "pow2":
@@ -289,12 +272,9 @@ def main(args, model_dir=REPO_DIR / "trained_models"):
         if args.in_channel < 2:
             raise ValueError("--in-channel must be at least 2 (ResUnit2 halves it in its bottleneck).")
     if args.model == "CNN" and args.classifier_moe:
-        raise ValueError("--classifier_moe requires --model CNN2 or Transformer.")
+        raise ValueError("--classifier_moe requires --model CNN2.")
     if (args.classifier_shared_expert or args.classifier_fixed_routing) and not args.classifier_moe:
         raise ValueError("--classifier_shared_expert and --classifier_fixed_routing need --classifier_moe.")
-    if (args.classifier_shared_expert or args.classifier_fixed_routing) and args.model != "CNN2":
-        # The Transformer has its own classifier MoE (candycrunch/transformer.py) without these options
-        raise ValueError("--classifier_shared_expert and --classifier_fixed_routing are implemented for --model CNN2 only.")
     if args.classifier_fixed_routing == "glycan_class" and (args.classifier_num_experts, args.classifier_top_k) != (GLYCAN_CLASS_EXPERTS, 1):
         raise ValueError(f"--classifier_fixed_routing glycan_class sends each spectrum to the expert of its glycan class (O, N, free/lipid): "
                          f"use --classifier_num_experts {GLYCAN_CLASS_EXPERTS} --classifier_top_k 1.")
@@ -330,9 +310,6 @@ def main(args, model_dir=REPO_DIR / "trained_models"):
         raise ValueError("--pretraining-views-per-example must be at least 2.")
     if pretraining_enabled and args.pretraining_examples_per_group < 2:
         raise ValueError("--pretraining-examples-per-group must be at least 2.")
-    if args.model == "Transformer" and args.disable_mha_fastpath:
-        torch.backends.mha.set_fastpath_enabled(False)
-        print("Transformer attention fastpath disabled for CUDA diagnostics.")
     print("Reading data")
     # ============================================================
     # Load data
@@ -614,28 +591,6 @@ def main(args, model_dir=REPO_DIR / "trained_models"):
             # Glycan-class routing is the model's default key, so its checkpoints keep the arguments they had
             model_kwargs["classifier_routing_key"] = "instrument"
             model_kwargs["classifier_instrument_experts"] = [list(codes) for codes in instrument_experts]
-    elif args.model == "Transformer":
-        model_class = CandyCrunch_Transformer
-        model_kwargs.update(heads =args.nheads,
-                        layers=args.nlayers,
-                        ff_dim = args.ff_dim,
-                        peak_hidden_dim=resolve_transformer_peak_hidden_dim(args),
-                        peak_encoder=args.peak_encoder,
-                        max_peaks = args.max_peaks,
-                        min_mz=args.min_mz,
-                        max_mz=args.max_mz,
-                        intensity_threshold=args.intensity_threshold,
-                        use_transformer_ff=args.use_transformer_ff,
-                        encoder_type = args.encoder_type,
-                        norm_type= args.norm_type,
-                        activation=args.activation,
-                        encoder_activation=args.encoder_activation,
-                        num_experts = args.num_experts,
-                        moe_top_k=args.moe_top_k,
-                        classifier_moe=args.classifier_moe,
-                        classifier_num_experts=args.classifier_num_experts,
-                        classifier_top_k=args.classifier_top_k,
-                        classifier_expert_hidden_dim= args.classifier_expert_hidden_dim)
     if pretrained_checkpoint is not None:
         differences = architecture_differences(model_class, pretrained_checkpoint["model_kwargs"], model_kwargs)
         if differences:
@@ -648,8 +603,6 @@ def main(args, model_dir=REPO_DIR / "trained_models"):
     # --------------------------------------------------------
     # Naming tags
     # --------------------------------------------------------
-    encoder_tag = ("NOFF" if not args.use_transformer_ff else (
-        f"MoE{args.num_experts}K{args.moe_top_k}" if args.encoder_type == "moe" else "DENSE"))
     if args.classifier_moe:
         # Fixed routing has no router and so no balancing loss whose weight the name would need: MoC3K1Fix (glycan class), MoC29K1FixInst
         # (instrument)
@@ -664,13 +617,7 @@ def main(args, model_dir=REPO_DIR / "trained_models"):
         classifier_tag = "ShCl"
 
     dataset_tag = dataset_dir.name.removeprefix("prepared_datasets_")
-    if args.model == "Transformer":
-        model_setting = (f"{args.model}_{encoder_tag}_{classifier_tag}_{args.split}_H{args.nheads}L{args.nlayers}"
-            f"PHD{resolve_transformer_peak_hidden_dim(args)}_{'FFD' + str(args.ff_dim) + '_' if args.ff_dim is not None else ''}"
-            f"PE({args.peak_encoder})_N({args.norm_type})_ACT({args.activation})_EACT({args.encoder_activation}_FF({args.use_transformer_ff})"
-            f"{loss_tag}")
-
-    elif args.model == "CNN2":
+    if args.model == "CNN2":
         se_tag = f"SE(T)RS{args.se_reduction}" if args.se else str("SE(F)")
         # The dilation schedule in two letters follows the block count: RU6D(Pw)CH64SE(F), RU5D(Na)CH64SE(F). A custom list
         # is Cu (the list itself is in training_args and model_kwargs), so runs with two custom lists and otherwise equal settings share a name
@@ -693,8 +640,6 @@ def main(args, model_dir=REPO_DIR / "trained_models"):
         "setting_name":setting_name,
         "feature_columns": ["binned_intensities","mz_remainder","reducing_mass","glycan_type","RT","mode",
             "lc","modification","trap"],"training_args":vars(args).copy(),}
-    if args.model == "Transformer":
-        checkpoint_metadata["spectrum_encoding"] = "binned_intensity_ranked_peaks_v1"
     checkpoint_metadata["loss_function"] = args.loss_function
     if pretraining_enabled:
         checkpoint_metadata["pretraining"] = {
@@ -752,7 +697,7 @@ def main(args, model_dir=REPO_DIR / "trained_models"):
     def make_training_components(current_model, patience):
         # ReduceLROnPlateau only cuts the LR after lr_patience + 1 bad epochs, while EarlyStopping stops after patience bad epochs, so lr_patience must stay well below patience
         return training_setup(current_model,
-                              lr = 0.005 if args.model == "Transformer" else 0.0001,
+                              lr = 0.0001,
                               lr_patience = max(1, patience // 2 - 1),
                               factor=0.2,
                               weight_decay = 0.00002,
@@ -817,7 +762,7 @@ def main(args, model_dir=REPO_DIR / "trained_models"):
         pretrain_model = train_model(
             pretrain_model, pretrain_dataloaders, pretrain_criterion, pretrain_optimizer, pretrain_scheduler,
             pretrain_pool.composition_labels or ["spectrum"], num_epochs = args.pretraining_epochs, patience = pretrain_patience,
-            model_type = args.model, setting_name = pretrain_setting_name, transformer_moe_aux_loss_weight = args.transformer_moe_aux_loss_weight,
+            model_type = args.model, setting_name = pretrain_setting_name,
             classifier_moe_aux_loss_weight = classifier_aux_weight
             , checkpoint_metadata = pretrain_metadata, save_dir = pretrain_model_dir,
             selection_metric = selection,
@@ -854,7 +799,6 @@ def main(args, model_dir=REPO_DIR / "trained_models"):
             print("Classifier MoE: with a shared expert that every spectrum uses")
     train_model(model,dataloaders,criterion,optimizer_ft,scheduler,glycans, num_epochs=args.epoch,
         patience=args.patience,model_type=args.model,setting_name=setting_name,
-        transformer_moe_aux_loss_weight=args.transformer_moe_aux_loss_weight,
         classifier_moe_aux_loss_weight=classifier_aux_weight,checkpoint_metadata=checkpoint_metadata,glycan_compositions=glycan_compositions,
         save_dir=model_dir,cand_mask=cand_mask)
     return model_dir / f"CandyCrunch_{setting_name}.pt", benchmark_setting_name
@@ -920,7 +864,7 @@ def build_parser():
     # ============================================================
     parser.add_argument("--dataset",type=str,required=True)
     parser.add_argument("--split", type=str,required=True)
-    parser.add_argument("--model",type=str,required=True,choices=["CNN","CNN2","Transformer"])
+    parser.add_argument("--model",type=str,required=True,choices=["CNN","CNN2"])
     parser.add_argument("--resample-dataset", "--resample_dataset", dest="resample_dataset",choices=["avg", "explode"], default="avg",help="Training spectra mode: avg randomly re-pools member spectra (default); explode uses each member as a separate item.")
     # ============================================================
     # Training fix value
@@ -1023,33 +967,12 @@ def build_parser():
     parser.add_argument("--se-reduction","--se-reduction",type=int,default=8,help=("SE reduction factor."))
     parser.add_argument("--hidden-dim","--hidden-dim",type=int,default=1024,help=("Hidden dimension."))
     # ============================================================
-    # Transformer
-    # ============================================================
-    parser.add_argument("--nheads",type=int,default=4)
-    parser.add_argument("--peak_encoder", "--peak-encoder", choices=["linear", "fourier"], default="fourier",help="Numeric m/z:intensity encoder, matching the reference Transformer implementation.")
-    parser.add_argument("--disable_mha_fastpath",action="store_true",help="Disable the optimized Transformer attention path to diagnose validation-time CUDA errors.",)
-    parser.add_argument( "--nlayers",type=int,default=2)
-    parser.add_argument( "--ff_dim",type=int,default=256)
-    parser.add_argument("--peak_hidden_dim",type=int,default=None,help=("Transformer model width. If omitted, it defaults to ff_dim//2 when ff_dim is given, otherwise nheads * 64."))
-    parser.add_argument("--max-peaks", "--max_peaks", "--max-seq-length", "--max_seq_length", dest = "max_peaks", type = int, default = None,help = "Keep only the most intense peaks of each spectrum (without [CLS]). Default: all input bins fit; 512 matches GlycoTrans's usual limit.")
-    parser.add_argument("--min-mz", type = float, default = 39.714,help = "First m/z edge of the input bin grid, linspace(min_mz, max_mz, 2048) (default: 39.714).")
-    parser.add_argument("--max-mz", type = float, default = 3000.0,help = "Last m/z edge of the input bin grid (default: 3000).")
-    parser.add_argument("--intensity-threshold", type = float, default = 0.0,help = "Minimum share of a spectrum's total intensity for a bin to count as a peak (default: 0 keeps every non-empty bin).")
-    parser.add_argument("--use_transformer_ff",action=argparse.BooleanOptionalAction,default=True,help=("Enable the Transformer feed-forward block. When disabled(--no-use_transformer_ff), the encoder uses attention only and ignores --encoder_type for the token FF path."))
-    parser.add_argument("--encoder_type",type=str,default="dense",choices=["dense","moe"])
-    # ============================================================
-    # Token-level Transformer MoE
-    # ============================================================
-    parser.add_argument("--num_experts",type=int,default=4,help=("Number of FFN experts in each Transformer MoE layer."))
-    parser.add_argument("--moe_top_k", type=int,default=2, help=("Number of Transformer FFN experts selected per token."))
-    parser.add_argument("--transformer_moe_aux_loss_weight", type=float,default=0.01,help=("Weight applied to the Transformer MoE load-balancing loss."))
-    # ============================================================
-    # NEW: spectrum-level classifier MoE(CNN2 and Transformer)
+    # CNN2: normalization, activations and the spectrum-level classifier MoE (MoC)
     # ============================================================
     parser.add_argument("--norm_type",type=str,default="layer",choices=["layer","rms"])
     parser.add_argument("--activation",type=str,default="leaky_relu", choices=["relu","gelu","leaky_relu","silu","elu"])
     parser.add_argument("--encoder_activation", default="leaky_relu", choices=["relu", "gelu", "leaky_relu", "silu", "elu"])
-    parser.add_argument("--classifier_moe", action="store_true", help=("Replace the CNN2 or Transformer final classifier with a spectrum-level MoE classifier."))
+    parser.add_argument("--classifier_moe", action="store_true", help=("Replace the CNN2 final classifier with a spectrum-level MoE classifier (MoC in the run name)."))
     parser.add_argument("--classifier_num_experts",type=int,default=4,help=("Number of classifier experts."))
     parser.add_argument("--classifier_top_k",type=int,default=2,help=("Number of classifier experts selected for each spectrum. Equal to --classifier_num_experts, every expert is used, weighted by the router (dense gating: no top-k switches, and the balancing loss is constant)."))
     parser.add_argument("--classifier_expert_hidden_dim",type=int,default=None,help=("Hidden dimension inside each classifier expert. If omitted, every expert is a single Linear(512, num_classes) layer."))

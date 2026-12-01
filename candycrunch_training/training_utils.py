@@ -344,7 +344,7 @@ def _classifier_routing_summary(
 
 def prepare_batch(data, model_type):
 
-    if model_type in {"CNN", "CNN2", "Transformer"}:
+    if model_type in {"CNN", "CNN2"}:
         mz_list,mz_remainder,precursor,glycan_type,rt,mode_in,lc,modification,trap,y= data
         mz_features = torch.stack([mz_list, mz_remainder], dim=1).to(device)
         inputs = [mz_features,precursor,glycan_type,rt,mode_in,lc,modification,trap]
@@ -352,7 +352,7 @@ def prepare_batch(data, model_type):
         y = y.reshape(-1).to(device)
 
     else:
-        raise ValueError(f"Unknown model_type={model_type!r}. Expected 'CNN', 'CNN2', or 'Transformer'.")
+        raise ValueError(f"Unknown model_type={model_type!r}. Expected 'CNN' or 'CNN2'.")
     return inputs, y
 
 
@@ -408,10 +408,9 @@ def calculate_metrics_sklearn_from_classes(
 
 
 def forward_training_batch(model, inputs, needs_embeddings=False, return_routing=False):
-    """Normalize CNN, CNN2 and Transformer outputs, including gathered MoE losses."""
+    """Normalize CNN and CNN2 outputs, including the classifier MoE's gathered balancing loss."""
     base_model = model.module if isinstance(model, torch.nn.DataParallel) else model
     has_aux = callable(getattr(base_model, "get_classifier_aux_loss", None))
-    has_transformer_aux = callable(getattr(base_model, "get_transformer_aux_loss", None))
     kwargs = {"rep": needs_embeddings}
     if has_aux:
         kwargs["return_aux_losses"] = True
@@ -422,18 +421,16 @@ def forward_training_batch(model, inputs, needs_embeddings=False, return_routing
     pred = values.pop(0)
     embeddings = values.pop(0) if needs_embeddings else None
     routing = values.pop(0) if return_routing else None
-    transformer_aux = values.pop(0) if has_transformer_aux else None
     classifier_aux = values.pop(0) if has_aux else None
-    return pred, embeddings, routing, transformer_aux, classifier_aux
+    return pred, embeddings, routing, classifier_aux
 
 
 def train_model(model,dataloaders, criterion,optimizer, scheduler, glycans, num_epochs=None,
                 patience=None, num_classes=None, model_type=True, setting_name=None,
                 classifier_moe_aux_loss_weight=0.0, checkpoint_metadata=None,
-                glycan_compositions = None, save_dir = "./models", cand_mask = None,
-                transformer_moe_aux_loss_weight = 0.0, selection_metric = None):
+                glycan_compositions = None, save_dir = "./models", cand_mask = None, selection_metric = None):
     """
-    Train a CNN, CNN2 or Transformer with SAM and optional MoE load balancing.
+    Train a CNN or CNN2 with SAM and, for a classifier MoE (MoC), its load-balancing loss.
     An optimizer without SAM's first_step (a plain torch optimizer) takes one
     forward and backward pass per batch instead of SAM's two.
 
@@ -469,7 +466,7 @@ def train_model(model,dataloaders, criterion,optimizer, scheduler, glycans, num_
     uses_embedding_loss = getattr(criterion, "uses_embeddings", False)
     uses_sam = callable(getattr(optimizer, "first_step", None))
     primary_loss_name = "contrastive_loss" if uses_embedding_loss else "classification_loss"
-    metric_names = ["loss", primary_loss_name, "classifier_moe_aux_loss", "transformer_moe_aux_loss"]
+    metric_names = ["loss", primary_loss_name, "classifier_moe_aux_loss"]
     if not uses_embedding_loss:
         metric_names.extend(["accuracy", "mcc", "f1_macro", "f1_weighted", "top5_accuracy", "top10_accuracy"])
     metrics_dict = {"train": {name: [] for name in metric_names},"val": {name: [] for name in metric_names},"time_seconds": [],}
@@ -495,11 +492,6 @@ def train_model(model,dataloaders, criterion,optimizer, scheduler, glycans, num_
     mask_predictions = getattr(criterion, "mask_logits", None)
     supports_aux_losses = callable(getattr(base_model, "get_classifier_aux_loss", None))
     classifier_moe_enabled = supports_aux_losses and getattr(base_model, "classifier_moe", False)
-    transformer_moe_enabled = (
-        callable(getattr(base_model, "get_transformer_aux_loss", None))
-        and getattr(base_model, "use_transformer_ff", False)
-        and getattr(base_model, "encoder_type", None) == "moe"
-    )
     # The classifier MoE's routing per class, saved each epoch as a clustered heatmap, with each expert's load in the metrics JSON
     classifier_routing_enabled = classifier_moe_enabled and not uses_embedding_loss
     classifier_num_experts = (base_model.classifier_out.num_experts if classifier_routing_enabled else 0)
@@ -562,7 +554,6 @@ def train_model(model,dataloaders, criterion,optimizer, scheduler, glycans, num_
             running_loss = []
             running_classification_loss = []
             running_classifier_aux = []
-            running_transformer_aux = []
             running_acc = []
             running_mcc = []
             running_f1_macro = []
@@ -587,7 +578,7 @@ def train_model(model,dataloaders, criterion,optimizer, scheduler, glycans, num_
                     # FIRST FORWARD PASS
                     # =================================================
                     enable_running_stats(model)
-                    pred, embeddings, classifier_routing, transformer_aux_raw, classifier_aux_raw = forward_training_batch(
+                    pred, embeddings, classifier_routing, classifier_aux_raw = forward_training_batch(
                         model, inputs, needs_embeddings = uses_embedding_loss, return_routing = classifier_routing_enabled)
                     if classifier_routing_enabled:
                         _accumulate_classifier_routing(
@@ -602,8 +593,7 @@ def train_model(model,dataloaders, criterion,optimizer, scheduler, glycans, num_
                     # -------------------------------------------------
                     # Full training objective
                     # -------------------------------------------------
-                    transformer_aux = reduce_aux_loss(transformer_aux_raw if transformer_moe_enabled else None, classification_loss)
-                    total_loss = classification_loss + transformer_moe_aux_loss_weight * transformer_aux
+                    total_loss = classification_loss
                     if classifier_moe_enabled:
                         total_loss = total_loss + classifier_moe_aux_loss_weight * classifier_aux
                     if phase == "train":
@@ -623,7 +613,7 @@ def train_model(model,dataloaders, criterion,optimizer, scheduler, glycans, num_
                         # SAM SECOND FORWARD PASS
                         # =================================================
                         disable_running_stats(model)
-                        pred_second, embeddings_second, _, transformer_aux_second_raw, classifier_aux_second_raw = forward_training_batch(
+                        pred_second, embeddings_second, _, classifier_aux_second_raw = forward_training_batch(
                             model, inputs, needs_embeddings = uses_embedding_loss)
                         classification_loss_second = (criterion(embeddings_second if uses_embedding_loss else pred_second,y))
                         # ---------------------------------------------
@@ -637,9 +627,7 @@ def train_model(model,dataloaders, criterion,optimizer, scheduler, glycans, num_
                         # ---------------------------------------------
                         # Second SAM objective
                         # ---------------------------------------------
-                        transformer_aux_second = reduce_aux_loss(
-                            transformer_aux_second_raw if transformer_moe_enabled else None, classification_loss_second)
-                        loss_second = classification_loss_second + transformer_moe_aux_loss_weight * transformer_aux_second
+                        loss_second = classification_loss_second
                         if classifier_moe_enabled:
                             loss_second = loss_second + classifier_moe_aux_loss_weight * classifier_aux_second
                         loss_second.backward()
@@ -662,7 +650,6 @@ def train_model(model,dataloaders, criterion,optimizer, scheduler, glycans, num_
                 running_loss.append(loss.detach().item())
                 running_classification_loss.append(classification_loss.detach().item())
                 running_classifier_aux.append(classifier_aux.detach().item())
-                running_transformer_aux.append(transformer_aux.detach().item())
                 # ====================================================
                 # Batch metrics
                 # ====================================================
@@ -682,7 +669,6 @@ def train_model(model,dataloaders, criterion,optimizer, scheduler, glycans, num_
             epoch_loss = np.mean(running_loss)
             epoch_classification_loss = (np.mean(running_classification_loss))
             epoch_classifier_aux = (np.mean(running_classifier_aux) if running_classifier_aux else 0.0)
-            epoch_transformer_aux = np.mean(running_transformer_aux) if running_transformer_aux else 0.0
             epoch_acc = float(np.mean(running_acc)) if running_acc else 0.0
             epoch_topk = float(np.mean(running_topk)) if running_topk else 0.0
             epoch_topk10 = float(np.mean(running_topk10)) if running_topk10 else 0.0
@@ -713,8 +699,6 @@ def train_model(model,dataloaders, criterion,optimizer, scheduler, glycans, num_
                 message = ("{} " "Loss: {:.4f} " "Cls: {:.4f} " "C-MoE: {:.4f} " "Acc: {:.4f} " "MCC: {:.4f} " "F1-macro: {:.4f} " "F1-weighted: {:.4f} "
                     "Top-5: {:.4f} " "Top-10: {:.4f}").format(phase, epoch_loss, epoch_classification_loss, epoch_classifier_aux, epoch_acc, epoch_mcc_final,
                     epoch_f1_macro_final, epoch_f1_weighted_final, epoch_topk, epoch_topk10)
-            if transformer_moe_enabled:
-                message += f" T-MoE: {epoch_transformer_aux:.4f}"
             selection_score = None
             if selection_metric is not None and phase == "val":
                 selection_score = float(selection_metric(model))
@@ -735,7 +719,6 @@ def train_model(model,dataloaders, criterion,optimizer, scheduler, glycans, num_
             metrics_dict[phase]["loss"].append(float(epoch_loss))
             metrics_dict[phase][primary_loss_name].append(float(epoch_classification_loss))
             metrics_dict[phase]["classifier_moe_aux_loss"].append(float(epoch_classifier_aux))
-            metrics_dict[phase]["transformer_moe_aux_loss"].append(float(epoch_transformer_aux))
             if selection_score is not None:
                 metrics_dict[phase][selection_name].append(selection_score)
             if not uses_embedding_loss:
@@ -799,7 +782,6 @@ def train_model(model,dataloaders, criterion,optimizer, scheduler, glycans, num_
         checkpoint["selection_metric"] = selection_name
         checkpoint["best_selection_metric"] = float(-best_monitored)
     checkpoint["classifier_moe_aux_loss_weight"] = float(classifier_moe_aux_loss_weight)
-    checkpoint["transformer_moe_aux_loss_weight"] = float(transformer_moe_aux_loss_weight)
     torch.save(checkpoint, best_model_path)
     print(f"Saved trained checkpoint: {best_model_path.resolve()}")
     # ================================================================

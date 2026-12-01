@@ -27,13 +27,75 @@ with a mixture-of-experts classifier (MoC) also gets the clustered heatmap of it
 
 ```bash
 python 1-build_training_pickles.py                    # Final_Data/ -> splits/prepared_datasets_full20261109/
-python candycrunch_training/training_script.py --dataset full20261109 --split GShS --model CNN2 [options]   # -> trained_models/
+python candycrunch_training/training_script.py --dataset full20261109 --split GShS ...   # -> trained_models/ (see below)
 python tests/evaluate_models.py                       # scores trained_models/CandyCrunch_*.pt -> Results/
 python tests/evaluate_GlycoTrans_models.py            # scores trained_models/glycobert_models, glycobart_models -> Results/
 python Results/plot_model_metrics.py                  # Results/model_metrics.png
 ```
 
 Each checkpoint keeps the full argument list it was trained with (`training_args`).
+
+## Training the CandyCrunch models
+
+`trained_models/` holds eight CandyCrunch settings, each trained with five seeds (42, 123, 456, 789, 999). The commands below
+retrain them, one setting per command. Run them from the repository root, after `1-build_training_pickles.py` has written
+`splits/prepared_datasets_full20261109/`:
+
+```bash
+# The settings all eight share
+train() { python candycrunch_training/training_script.py --dataset full20261109 --split GShS --no-candidate-sets --no-test-after-training "$@"; }
+
+# CNN_ShCl_GShS_CMLOSS_NoCS_avg
+train --model CNN
+# CNN_ShCl_GShS_CMLOSS_NoCS_UnsupConPtE10T0.1_avg
+train --model CNN --unsup-pretraining True
+# CNN2_ShCl_<CNN2>_CELOSS_NoCS_avg
+train --model CNN2 --loss_function cross_entropy
+# CNN2_ShCl_<CNN2>_CELOSS_NoCS_UnsupConPtE10T0.1_avg
+train --model CNN2 --loss_function cross_entropy --unsup-pretraining True
+# CNN2_MoC10K4W0.1_<CNN2>_CELOSS_NoCS_avg
+train --model CNN2 --loss_function cross_entropy --classifier_moe --classifier_num_experts 10 --classifier_top_k 4 --classifier_moe_aux_loss_weight 0.1
+# CNN2_MoC10K4W0.1_<CNN2>_CELOSS_NoCS_UnsupConPtE10T0.1_avg
+train --model CNN2 --loss_function cross_entropy --classifier_moe --classifier_num_experts 10 --classifier_top_k 4 --classifier_moe_aux_loss_weight 0.1 --unsup-pretraining True
+# CNN2_MoC10K4W0.1S_<CNN2>_CELOSS_NoCS_avg
+train --model CNN2 --loss_function cross_entropy --classifier_moe --classifier_num_experts 10 --classifier_top_k 4 --classifier_moe_aux_loss_weight 0.1 --classifier_shared_expert
+# CNN2_MoC10K4W0.1S_<CNN2>_CELOSS_NoCS_UnsupConPtE10T0.1_avg
+train --model CNN2 --loss_function cross_entropy --classifier_moe --classifier_num_experts 10 --classifier_top_k 4 --classifier_moe_aux_loss_weight 0.1 --classifier_shared_expert --unsup-pretraining True
+```
+
+`<CNN2>` stands for `GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)`. Each command trains the five seeds one
+after another and saves `trained_models/CandyCrunch_<setting>_SD<seed>_full20261109.pt`, the name of the released model; add
+`--random_seeds 42` to train one seed. Everything not on the command line is the script's default, which is what the released
+models were trained with (the commands reproduce the `training_args` of their checkpoints): batch size 256, at most 30 epochs with
+early stopping after 6 epochs without a lower validation loss, and SAM over AdamW at learning rate 1e-4. Training uses the GPU when
+there is one.
+
+> **Training replaces the released models:** it writes the same file names in `trained_models/`. Copy the folder first to keep them.
+
+What the parts of a setting name mean:
+
+| Part | Meaning | Flag |
+|---|---|---|
+| `CNN`, `CNN2` | CandyCrunch's original model, or CNN2 | `--model` |
+| `ShCl` | a single classifier head | default |
+| `MoC10K4W0.1` | a mixture-of-experts classifier: 10 experts, 4 used per spectrum, load-balancing loss weight 0.1 | `--classifier_moe --classifier_num_experts 10 --classifier_top_k 4 --classifier_moe_aux_loss_weight 0.1` |
+| `S` after `MoC10K4W0.1` | plus a shared expert that every spectrum uses | `--classifier_shared_expert` |
+| `GShS` | the train/validation split | `--split` |
+| `HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)` | CNN2's architecture: hidden size 1024, layer norm, leaky ReLU in the encoder and head, 6 residual blocks with dilations 1 to 32, 64 channels, no squeeze-and-excitation | defaults |
+| `CMLOSS`, `CELOSS` | the fine-tuning loss: CandyCrunch's loss (cross-entropy plus penalties for probability on glycans structurally or compositionally far from the true one), or plain cross-entropy | `--loss_function` |
+| `NoCS` | every spectrum has one target class (no candidate sets for ambiguous labels) | `--no-candidate-sets` |
+| `UnsupConPtE10T0.1` | before fine-tuning, the encoder is pretrained without labels for 10 epochs (contrastive loss, temperature 0.1) on the spectra in `Final_Data/Prefull20261109_score10.pkl` | `--unsup-pretraining True` |
+| `avg` | training spectra are re-pooled from their member spectra in every epoch | default (`--resample-dataset avg`) |
+| `SD<seed>`, `full20261109` | the random seed and the dataset | `--random_seeds`, `--dataset` |
+
+Besides the checkpoints, training writes each model's metrics to `trained_models/metrics/` (with the classifier-routing heatmaps of
+the MoC models), and the pretraining settings save their pretrained encoder, with its metrics, in `trained_models/pretrained/`.
+
+The commands only train (`--no-test-after-training`). Then score the new checkpoints:
+
+```bash
+python tests/evaluate_models.py   # re-scores the checkpoints that changed since it last scored them -> Results/<setting>.csv, model_metrics.png
+```
 
 ## GlycoTrans training pipeline
 
