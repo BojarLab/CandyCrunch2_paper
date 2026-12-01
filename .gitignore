@@ -221,3 +221,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+.idea/
+__pycache__/
+.ipynb_checkpoints/
+*.pyc
+.env
