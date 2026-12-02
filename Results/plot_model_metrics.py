@@ -23,10 +23,10 @@ MODEL_LABELS = {
     f"CNN2_ShCl_{CNN2_SETTING}_avg_full20261109": "CNN2",
     f"CNN2_ShCl_{CNN2_SETTING}_UnsupConPtE10T0.1_avg_full20261109": "CNN2 + pretraining",
     # f"CNN2_MoC10K1W0.1_{CNN2_SETTING}_avg_full20261109": "CNN2 · MoC10K1",
-    f"CNN2_MoC10K4W0.1_{CNN2_SETTING}_avg_full20261109": "CNN2 · MoC10K4",
-    f"CNN2_MoC10K4W0.1S_{CNN2_SETTING}_avg_full20261109": "CNN2 · MoC10K4S",
-    f"CNN2_MoC10K4W0.1_{CNN2_SETTING}_UnsupConPtE10T0.1_avg_full20261109": ("CNN2 · MoC10K4 + pretraining"),
-    f"CNN2_MoC10K4W0.1S_{CNN2_SETTING}_UnsupConPtE10T0.1_avg_full20261109": ("CNN2 · MoC10K4S + pretraining")}
+    f"CNN2_MoC10K4W0.1_{CNN2_SETTING}_avg_full20261109": "CNN2.MoC10K4",
+    f"CNN2_MoC10K4W0.1S_{CNN2_SETTING}_avg_full20261109": "CNN2.MoC10K4s",
+    f"CNN2_MoC10K4W0.1_{CNN2_SETTING}_UnsupConPtE10T0.1_avg_full20261109": ("CNN2.MoC10K4 + pretraining"),
+    f"CNN2_MoC10K4W0.1S_{CNN2_SETTING}_UnsupConPtE10T0.1_avg_full20261109": ("CNN2.MoC10K4s + pretraining")}
 METRICS = {"F1": "F1", "Prec": "Precision", "Rec": "Recall"}
 # A benchmark case is one test set in one input format (GPST000153_N and _O are scored from both mzML and xlsx)
 CASE = ["test_dict", "format"]
