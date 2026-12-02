@@ -14,8 +14,13 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import torch
 from losses import (CandidateSetLoss,PretrainingContrastiveLoss,custom_loss,xyz_loss)
-from glycowork.ml.models import init_weights
-from glycowork.ml.model_training import training_setup
+# glycowork.ml imports torch_geometric, which calls torch.jit.script as it is imported (torch_geometric 2.8.1 still does). torch 2.15
+# deprecates that call with a FutureWarning, which every DataLoader worker printed again as it imported this file. The call is
+# torch_geometric's, not this repository's, so this one warning is silenced while these two imports load it
+with warnings.catch_warnings():
+    warnings.filterwarnings("ignore", message=r"`torch\.jit\.script` is deprecated", category=FutureWarning)
+    from glycowork.ml.models import init_weights
+    from glycowork.ml.model_training import training_setup
 from glycowork.motif.graph import compare_glycans
 import pandas as pd
 from model import CandyCrunch_CNN,CandyCrunch_CNN2, GLYCAN_CLASS_EXPERTS, INSTRUMENT_CODES, SimpleDataset, transform_mz, transform_rt
@@ -252,6 +257,56 @@ def check_pretrained_data(checkpoint, path, dataset_tag, glycans, comp_vector_or
         raise ValueError(f"The composition order of {path} {list(checkpoint['comp_vector_order'])} is not this dataset's {comp_vector_order}.")
 
 
+def setting_names(args, dataset_dir):
+    """The run's name with its seed (its checkpoint is CandyCrunch_<name>.pt) and without it (its score file), from the arguments and the
+    prepared dataset's folder, so before any data is read."""
+    candidate_sets_tag = "_CS" if args.candidate_sets else "_NoCS"
+    loss_tag = LOSS_TAGS.get(args.loss_function, "") + candidate_sets_tag
+    if args.sup_pretraining:
+        pretraining_tag = f"_SupConPtE{args.pretraining_epochs}T{args.supcon_temperature}"
+    elif args.unsup_pretraining:
+        pretraining_tag = f"_UnsupConPtE{args.pretraining_epochs}T{args.supcon_temperature}"
+    else:
+        pretraining_tag = ""
+    if pretraining_tag and args.pretraining_optimizer == "adamw":
+        # Its own token after the pretraining tag, so SAM and AdamW runs of one setting keep separate checkpoints and score files
+        pretraining_tag += "_PtAdamW"
+    if args.classifier_moe:
+        # Fixed routing has no router and so no balancing loss whose weight the name would need: MoC3K1Fix (glycan class), MoC29K1FixInst
+        # (instrument)
+        routing_tag = {"glycan_class": "Fix", "instrument": "FixInst"}.get(args.classifier_fixed_routing, f"W{args.classifier_moe_aux_loss_weight}")
+        classifier_tag = f"MoC{args.classifier_num_experts}K{args.classifier_top_k}{routing_tag}"
+        if args.classifier_expert_hidden_dim is not None:
+            classifier_tag += (f"H{args.classifier_expert_hidden_dim}")
+        # A shared expert ends the tag (MoC10K4W0.1S), so runs with and without it keep separate checkpoints and score files
+        if args.classifier_shared_expert:
+            classifier_tag += "S"
+    else:
+        classifier_tag = "ShCl"
+
+    dataset_tag = dataset_dir.name.removeprefix("prepared_datasets_")
+    if args.model == "CNN2":
+        se_tag = f"SE(T)RS{args.se_reduction}" if args.se else str("SE(F)")
+        # The dilation schedule in two letters follows the block count: RU6D(Pw)CH64SE(F), RU5D(Na)CH64SE(F). A custom list
+        # is Cu (the list itself is in training_args and model_kwargs), so runs with two custom lists and otherwise equal settings share a name
+        dilation_code = DILATION_CODES.get(args.dilations, "Cu")
+        model_setting = (f"{args.model}_{classifier_tag}_{args.split}_HD{args.hidden_dim}_N({args.norm_type})_ACT({args.activation})_EACT({args.encoder_activation})_RU{args.num_res_units}D({dilation_code})CH{args.in_channel}{se_tag}"
+            f"{loss_tag}")
+    else:
+        model_setting = f"{args.model}_{classifier_tag}_{args.split}{loss_tag}"
+
+    model_setting += f"{pretraining_tag}_{args.resample_dataset}"
+    return f"{model_setting}_SD{args.current_seed}_{dataset_tag}", f"{model_setting}_{dataset_tag}"
+
+
+def print_model_files(model_dir, setting_name, pretraining_enabled):
+    """Print the checkpoint file the run will save (train_model writes save_dir / CandyCrunch_<setting_name>.pt), and with pretraining
+    the pretrained encoder's, so both are known before training starts."""
+    print(f"Model file: {(model_dir / f'CandyCrunch_{setting_name}.pt').resolve()}")
+    if pretraining_enabled:
+        print(f"Pretrained encoder file: {(model_dir / 'pretrained' / f'CandyCrunch_{setting_name}.pt').resolve()}")
+
+
 def main(args, model_dir=REPO_DIR / "trained_models"):
     set_seed(args.current_seed)
     if args.model not in {"CNN", "CNN2"}:
@@ -310,11 +365,16 @@ def main(args, model_dir=REPO_DIR / "trained_models"):
         raise ValueError("--pretraining-views-per-example must be at least 2.")
     if pretraining_enabled and args.pretraining_examples_per_group < 2:
         raise ValueError("--pretraining-examples-per-group must be at least 2.")
+    dataset_dir = resolve_prepared_dataset_dir(args.dataset)
+    # The run's name, and so its checkpoint file, before any data is read. Fixed routing by instrument takes its expert count from the
+    # training data, so its name is set once that is read (below)
+    if args.classifier_fixed_routing != "instrument":
+        setting_name, benchmark_setting_name = setting_names(args, dataset_dir)
+        print_model_files(model_dir, setting_name, pretraining_enabled)
     print("Reading data")
     # ============================================================
     # Load data
     # ============================================================
-    dataset_dir = resolve_prepared_dataset_dir(args.dataset)
     input_dim = 2048
     train_source = dataset_dir / f"X_train_{args.split}.pkl"
     val_source = dataset_dir / f"X_test_{args.split}.pkl"
@@ -400,6 +460,9 @@ def main(args, model_dir=REPO_DIR / "trained_models"):
         if unseen:
             print(f"  Validation spectra of instruments without an expert (mean of all experts): {sum(unseen.values()):,} "
                   f"({', '.join(instrument_name(codes) for codes in sorted(unseen))})")
+        # The expert count is in the name, so the name (and the checkpoint file) is known only now
+        setting_name, benchmark_setting_name = setting_names(args, dataset_dir)
+        print_model_files(model_dir, setting_name, pretraining_enabled)
     trainset = ResampledDataset(
         X_train, y_train, transform_mz=transform_mz, transform_rt=transform_rt,
         resample_mode=args.resample_dataset,
@@ -545,17 +608,6 @@ def main(args, model_dir=REPO_DIR / "trained_models"):
     # Model
     # ============================================================
     print("Preparing the model")
-    candidate_sets_tag = "_CS" if args.candidate_sets else "_NoCS"
-    loss_tag = LOSS_TAGS.get(args.loss_function, "") + candidate_sets_tag
-    if args.sup_pretraining:
-        pretraining_tag = f"_SupConPtE{args.pretraining_epochs}T{args.supcon_temperature}"
-    elif args.unsup_pretraining:
-        pretraining_tag = f"_UnsupConPtE{args.pretraining_epochs}T{args.supcon_temperature}"
-    else:
-        pretraining_tag = ""
-    if pretraining_tag and args.pretraining_optimizer == "adamw":
-        # Its own token after the pretraining tag, so SAM and AdamW runs of one setting keep separate checkpoints and score files
-        pretraining_tag += "_PtAdamW"
     model_kwargs = {"num_classes": len(glycans),"input_precursor_dim": len(comp_vector_order), "input_dim":input_dim}
     model_class = CandyCrunch_CNN
     if args.model == "CNN2":
@@ -600,36 +652,6 @@ def main(args, model_dir=REPO_DIR / "trained_models"):
     set_seed(args.current_seed)
     model = model_class(**model_kwargs)
     checkpoint_model_class = model_class.__name__
-    # --------------------------------------------------------
-    # Naming tags
-    # --------------------------------------------------------
-    if args.classifier_moe:
-        # Fixed routing has no router and so no balancing loss whose weight the name would need: MoC3K1Fix (glycan class), MoC29K1FixInst
-        # (instrument)
-        routing_tag = {"glycan_class": "Fix", "instrument": "FixInst"}.get(args.classifier_fixed_routing, f"W{args.classifier_moe_aux_loss_weight}")
-        classifier_tag = f"MoC{args.classifier_num_experts}K{args.classifier_top_k}{routing_tag}"
-        if args.classifier_expert_hidden_dim is not None:
-            classifier_tag += (f"H{args.classifier_expert_hidden_dim}")
-        # A shared expert ends the tag (MoC10K4W0.1S), so runs with and without it keep separate checkpoints and score files
-        if args.classifier_shared_expert:
-            classifier_tag += "S"
-    else:
-        classifier_tag = "ShCl"
-
-    dataset_tag = dataset_dir.name.removeprefix("prepared_datasets_")
-    if args.model == "CNN2":
-        se_tag = f"SE(T)RS{args.se_reduction}" if args.se else str("SE(F)")
-        # The dilation schedule in two letters follows the block count: RU6D(Pw)CH64SE(F), RU5D(Na)CH64SE(F). A custom list
-        # is Cu (the list itself is in training_args and model_kwargs), so runs with two custom lists and otherwise equal settings share a name
-        dilation_code = DILATION_CODES.get(args.dilations, "Cu")
-        model_setting = (f"{args.model}_{classifier_tag}_{args.split}_HD{args.hidden_dim}_N({args.norm_type})_ACT({args.activation})_EACT({args.encoder_activation})_RU{args.num_res_units}D({dilation_code})CH{args.in_channel}{se_tag}"
-            f"{loss_tag}")
-    else:
-        model_setting = f"{args.model}_{classifier_tag}_{args.split}{loss_tag}"
-
-    model_setting += f"{pretraining_tag}_{args.resample_dataset}"
-    setting_name = f"{model_setting}_SD{args.current_seed}_{dataset_tag}"
-    benchmark_setting_name = f"{model_setting}_{dataset_tag}"
     pretrain_setting_name = setting_name if pretraining_enabled else None
     # ============================================================
     # Checkpoint metadata

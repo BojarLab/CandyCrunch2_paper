@@ -16,7 +16,10 @@ import os
 from sklearn.metrics import f1_score, matthews_corrcoef
 from sklearn.exceptions import UndefinedMetricWarning
 import random
-from glycowork.ml.model_training import EarlyStopping, disable_running_stats, enable_running_stats
+with warnings.catch_warnings():
+    # torch_geometric's deprecated torch.jit.script call as glycowork.ml imports it (see training_script.py)
+    warnings.filterwarnings("ignore", message=r"`torch\.jit\.script` is deprecated", category=FutureWarning)
+    from glycowork.ml.model_training import EarlyStopping, disable_running_stats, enable_running_stats
 # candycrunch_training/model.py, as training_script.py imports it (the same SimpleDataset as CandyCrunch 1.0.2's candycrunch.model)
 from model import SimpleDataset
 

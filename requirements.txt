@@ -1,55 +1,95 @@
-asttokens==2.2.1
-backcall==0.2.0
-bokeh==3.9.2
+aiohappyeyeballs==2.6.1
+aiohttp==3.13.2
+aiosignal==1.4.0
+annotated-doc==0.0.7
+annotated-types==0.7.0
+anyio==4.16.0
+argon2-cffi==25.1.0
+argon2-cffi-bindings==26.2.0
+arrow==1.4.0
+asttokens @ file:///home/conda/feedstock_root/build_artifacts/asttokens_1783975656336/work
+async-lru==2.4.0
+attrs==26.1.0
+babel==2.19.0
+beautifulsoup4==4.15.0
+bleach==6.4.0
 candycrunch==1.0.2
 certifi==2026.11.20
+cffi==2.1.1
 charset-normalizer==3.5.3
-cloudpickle==3.1.3
-comm==0.2.3
-contourpy==1.3.3
+click==8.5.1
+comm @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_comm_1753453984/work
+contourpy==1.4.0
 cuda-bindings==13.5.0
 cuda-pathfinder==1.9.1
 cuda-toolkit==13.2.2
 cycler==0.12.1
-debugpy==1.6.6
-decorator==5.1.1
-drawsvg==2.5.1
-entrypoints==0.4
-et-xmlfile==1.1.0
-executing==1.2.0
+debugpy @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_debugpy_h80505a6_1793558459/work
+defusedxml==0.7.1
+et_xmlfile==2.0.0
+executing @ file:///home/conda/feedstock_root/build_artifacts/executing_1791894581174/work
+fastjsonschema==2.22.3
 filelock==4.3.2
 flatbuffers==25.12.19
 fonttools==4.69.1
-formulaic==1.2.2
+fqdn==1.6.0
+frozenlist==1.8.0
 fsspec==2026.9.0
-future==1.0.0
+git-filter-repo==2.47.0
+gitdb==4.0.12
+GitPython==3.1.45
 glycorender==0.5.8
 glycowork==1.12.0
+h11==0.16.0
 hf-xet==1.8.0
-huggingface_hub==0.36.2
+httpcore==1.0.9
+httpcore2==2.17.0
+httpx==0.29.0
+httpx2==2.17.0
+huggingface_hub==2.5.0
 idna==3.20
-iniconfig==2.3.1
-interface_meta==2.0.1
-ipykernel==7.4.0
-ipython==8.8.0
-jedi==0.18.2
+iniconfig==2.3.0
+ipykernel @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_ipykernel_1790707928/work
+ipython @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_ipython_h53cf698_1795432404/work
+ipython_pygments_lexers @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_ipython_pygments_lexers_h5ded981_1796203395/work
+isoduration==20.11.0
+jedi @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_jedi_1791846014/work
 Jinja2==3.1.6
-joblib==1.6.0
-jupyter_client==8.10.0
-jupyter_core==5.9.1
+joblib==1.5.2
+json5==0.17.3
+jsonpointer==3.12
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+jupyter-events==0.12.1
+jupyter-lsp==2.3.1
+jupyter_builder==1.3.1
+jupyter_client @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_jupyter_client_1787929615/work
+jupyter_core @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_jupyter_core_1760643864/work
+jupyter_server==2.21.1
+jupyter_server_terminals==0.5.4
+jupyterlab==4.6.6
+jupyterlab_pygments==0.3.0
+jupyterlab_server==2.28.1
 kiwisolver==1.5.1
-lxml==6.2.1
+lark==1.3.1
+lightning==2.5.6
+lightning-utilities==0.15.2
+markdown-it-py==4.3.0
 MarkupSafe==3.0.4
 matplotlib==3.11.2
-matplotlib-inline==0.1.6
+matplotlib-inline @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_matplotlib-inline_h5ded981_1796205842/work
+mdurl==0.1.2
+mistune==3.4.0
 mpmath==1.3.0
-nanobind-backend==1.0.0
+multidict==6.7.0
 narwhals==2.30.0
-nest-asyncio==1.5.6
-nest-asyncio2==1.7.4
-networkx==3.6.1
-numpy==2.4.6
-numpy-indexed==0.3.7
+nbclient==0.11.0
+nbconvert==7.17.2
+nbformat==5.11.1
+nest-asyncio2 @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_nest-asyncio2_h5ded981_1793096318/work
+networkx==3.7
+notebook_shim==0.2.4
+numpy==2.5.5
 nvidia-cublas==13.4.1.3
 nvidia-cuda-cccl==13.3.5.0.6
 nvidia-cuda-cupti==13.2.86
@@ -66,59 +106,82 @@ nvidia-nvjitlink==13.5.37
 nvidia-nvshmem-cu13==3.7.2
 nvidia-nvtx==13.2.86
 onnxruntime==1.32.0
-openpyxl==3.1.1
-packaging==26.4
+openpyxl==3.1.5
+packaging @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_packaging_hc364b38_1795582404/work
 pandas==3.1.2
-parso==0.8.3
-patsy==1.0.3
-pexpect==4.9.0
-pickleshare==0.7.5
+pandocfilters==1.5.1
+parso @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_parso_1777722955/work
+pexpect @ file:///home/conda/feedstock_root/build_artifacts/pexpect_1733301927746/work
 pillow==13.0.0
-platformdirs==2.6.2
-pluggy==1.7.0
-prompt-toolkit==3.0.36
+platformdirs==4.5.0
+pluggy==1.6.0
+prometheus_client==0.26.0
+prompt_toolkit @ file:///home/conda/feedstock_root/build_artifacts/prompt-toolkit_1785160527032/work
+propcache==0.4.1
 protobuf==7.36.2
-psutil==5.9.4
-ptyprocess==0.7.0
-pure-eval==0.2.2
-Pygments==2.21.0
-pymupdf==2.2
-pymupdf4llm==2.2
-pymupdf_layout==2.2
-pymzml==2.5.2
-pyopenms==3.6.0
+psutil @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_psutil_h1b36aeb_1794808647/work
+ptyprocess @ file:///home/conda/feedstock_root/build_artifacts/ptyprocess_1733302279685/work/dist/ptyprocess-0.7.0-py2.py3-none-any.whl#sha256=92c32ff62b5fd8cf325bec5ab90d7be3d2a8ca8c8a3813ff487a8d2002630d1f
+pure_eval @ file:///home/conda/feedstock_root/build_artifacts/pure_eval_1789159354067/work
+pyarrow==26.0.1
+pycparser==3.12
+pydantic==2.12.4
+pydantic_core==2.41.5
+Pygments @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_pygments_1786995678/work
 pyparsing==3.3.3
-pyteomics==5.0.2
-pytest==9.2.0
-python-dateutil==4.0.0
+pytest==8.4.2
+python-dateutil @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_python-dateutil_h5ded981_1793535232/work
+python-json-logger==4.2.0
+pytorch-lightning==2.5.6
 PyYAML==6.0.4
-pyzmq==25.0.0
+pyzmq @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_pyzmq_h8a5ba0d_1795495622/work
+referencing==0.37.0
 regex==2026.11.30
-reportlab==5.1.3
 requests==2.34.2
+rfc3339-validator==0.1.4
+rfc3986-validator==0.1.1
+rfc3987-syntax==1.1.0
+rich==15.0.0
+rpds-py==2026.9.1
 safetensors==0.8.0
 scikit-learn==1.9.1
-scipy==1.17.1
+scipy==1.18.1
 seaborn==0.13.2
+Send2Trash==2.2.0
+sentry-sdk==2.44.0
+setuptools==84.2.1
+shellingham==1.5.4
 six==1.17.0
-stack-data==0.6.2
-statsmodels==0.15.0
+smmap==5.0.2
+soupsieve==4.1.4
+stack_data @ file:///home/conda/feedstock_root/build_artifacts/stack_data_1733569443808/work
 sympy==1.14.0
-tabulate==0.10.0
+terminado==0.18.1
 threadpoolctl==3.8.0
-tokenizers==0.22.2
+tinycss2==1.5.1
+tokenizers==0.23.3
 torch==2.15.0
-torchvision==0.29.2
-tornado==6.6.1
-tqdm==4.70.1
-traitlets==5.16.1
-transformers==4.57.6
+torch-geometric==2.8.1
+torchmetrics==1.8.2
+tornado @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_tornado_h1b36aeb_1795458390/work
+tqdm==4.67.1
+traitlets @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_traitlets_1785761789/work
+transformers==5.24.1
 triton==3.9.0
-typing_extensions==4.16.0
-tzdata==2026.6
+truststore==0.10.5
+typer==0.29.3
+typing-inspection==0.4.2
+typing_extensions @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_typing_extensions_1783002732/work
+tzdata @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_python-tzdata_h5ded981_1793205938/work
+uri-template==1.3.0
 urllib3==2.8.0
 viscose==0.3.3
-wcwidth==0.9.5
-wrapt==2.5.2
-xyzservices==2026.9.1
+vulture==2.14
+wcwidth @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_wcwidth_hd139983_1795364065/work
+webcolors==25.10.0
+webencodings==0.6.1
+websocket-client==1.9.2
+wheel==0.48.0
+xgboost==3.4.1
+xxhash==4.1.0
+yarl==1.22.0
 zstandard==0.25.0
