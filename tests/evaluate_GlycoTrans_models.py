@@ -39,8 +39,8 @@ from filelock import FileLock
 # tests/: evaluate_models.py and glycotrans_adapter.py, which pytest loads as a plugin from here
 TESTS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(TESTS_DIR))
-import evaluate_models  # noqa: E402
-from evaluate_models import REPO_DIR, checkpoint_identity  # noqa: E402
+import evaluate_candycrunch_models  # noqa: E402
+from evaluate_candycrunch_models import REPO_DIR, checkpoint_identity  # noqa: E402
 import glycotrans_adapter as adapter  # noqa: E402
 
 # Run in the Python that will run the tests: imports each module named on the command line, then prints the distinct import errors
@@ -81,7 +81,7 @@ def check_test_environment():
             elif isinstance(node, ast.ImportFrom) and not node.level:
                 modules.add(node.module)
     # As the tests will run: candycrunch_training/ and tests/ on PYTHONPATH
-    env = evaluate_models.test_environment()
+    env = evaluate_candycrunch_models.test_environment()
     env["PYTHONPATH"] = os.pathsep.join([env["PYTHONPATH"], str(TESTS_DIR)])
     check = subprocess.run([sys.executable, "-c", IMPORT_CHECK, *sorted(modules)], cwd = REPO_DIR, capture_output = True,
                            text = True, env = env)
@@ -141,9 +141,9 @@ def find_models(models_dir: Path, epoch: str):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description = __doc__, formatter_class = argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--models-dir", type = Path, default = evaluate_models.MODELS_DIR,
+    parser.add_argument("--models-dir", type = Path, default = evaluate_candycrunch_models.MODELS_DIR,
                         help = "Folder holding the trained model folders (searched recursively; default: trained_models).")
-    parser.add_argument("--output-dir", type = Path, default = evaluate_models.RESULTS_DIR,
+    parser.add_argument("--output-dir", type = Path, default = evaluate_candycrunch_models.RESULTS_DIR,
                         help = "Folder for the accuracy CSVs, evaluation history and plot (shared with evaluate_models.py; default: Results).")
     parser.add_argument("--epoch", default = "last", help = "Epoch to evaluate of each seed: last (default), all, or a number.")
     parser.add_argument("--dry-run", action = "store_true", help = "Show which models would run or be skipped.")
@@ -156,7 +156,7 @@ def main() -> int:
         parser.error("--epoch takes last, all, or an epoch number")
     models_dir, output_dir = args.models_dir.expanduser().resolve(), args.output_dir.expanduser().resolve()
     if not args.dry_run:
-        if missing := evaluate_models.missing_test_files():
+        if missing := evaluate_candycrunch_models.missing_test_files():
             parser.error(f"Cannot score models: {', '.join(missing)} not found in {REPO_DIR} (CandyCrunch's accuracy test, which "
                          "CandyCrunch's PyPI package does not include)")
         errors, versions = check_test_environment()
@@ -181,7 +181,7 @@ def main() -> int:
             output_dir.mkdir(parents = True, exist_ok = True)
         # As evaluate_models.py: sweeps sharing an output folder wait for each other
         with nullcontext() if args.dry_run else FileLock(output_dir / ".evaluate_models.lock"):
-            return evaluate_models.evaluate_checkpoints(checkpoints, output_dir, args.dry_run, args.force)
+            return evaluate_candycrunch_models.evaluate_checkpoints(checkpoints, output_dir, args.dry_run, args.force)
     except (OSError, ValueError) as error:
         parser.error(str(error))
 
