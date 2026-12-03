@@ -402,6 +402,24 @@
       },
       "pytest_exit_code": 1,
       "rows": 34
+    },
+    "789": {
+      "file": {
+        "bytes": 49709186,
+        "mtime_ns": 1796292430110222541,
+        "name": "CandyCrunch_CNN_ShCl_GShS_CMLOSS_NoCS_avg_SD789_full20240110.pt"
+      },
+      "pytest_exit_code": 1,
+      "rows": 33
+    },
+    "999": {
+      "file": {
+        "bytes": 49709186,
+        "mtime_ns": 1796302748972928722,
+        "name": "CandyCrunch_CNN_ShCl_GShS_CMLOSS_NoCS_avg_SD999_full20240110.pt"
+      },
+      "pytest_exit_code": 1,
+      "rows": 33
     }
   },
   "CNN_ShCl_GShS_CMLOSS_NoCS_avg_full20261109": {
