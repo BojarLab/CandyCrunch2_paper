@@ -305,7 +305,6 @@ class MoEClassifier(nn.Module):
         return self.last_aux_loss
 
 class ResUnit2(nn.Module):
-    """Daniel new Change"""
     def __init__(self, in_channels, size=3, dilation=1, causal=False, in_ln=True,
                  se=False, se_reduction=8, encoder_activation="leaky_relu"):
         super(ResUnit2, self).__init__()
@@ -358,8 +357,7 @@ class ResUnit2(nn.Module):
         return out
 
 class CandyCrunch_CNN2(nn.Module):
-    """Daniel new Change
-
+    """
     num_res_units controls the number of ResUnit2 blocks, with dilations 1, 2, 4, ... (default: six blocks).
     dilations replaces that schedule with one ResUnit2 per listed dilation, e.g. residue_dilations("native"); num_res_units is then the length
     of the list.

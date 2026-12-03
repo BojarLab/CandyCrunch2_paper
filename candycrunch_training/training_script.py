@@ -1,6 +1,7 @@
 import pickle
 import warnings
 import argparse
+import importlib.util
 import inspect
 import json
 import os
@@ -828,11 +829,20 @@ def main(args, model_dir=REPO_DIR / "trained_models"):
 
 def train_and_test_seeds(args):
     repo_dir = REPO_DIR
-    # Accuracy CSVs go to Results/, next to the paper's scores (as tests/evaluate_models.py writes them)
+    if args.test_after_training:
+        # Checked before training, not after the first seed: the test runs in pytest, and tests/conftest.py imports tabulate
+        missing = [name for name in ("pytest", "tabulate") if importlib.util.find_spec(name) is None]
+        if missing:
+            raise SystemExit(f"Testing after training needs {' and '.join(missing)}: pip install -r requirements-dev.txt, "
+                             "or train without testing (--no-test-after-training)")
+    # Accuracy CSVs go to Results/, next to the paper's scores (as tests/evaluate_candycrunch_models.py writes them)
     results_dir = repo_dir / "Results"
     results_dir.mkdir(parents=True, exist_ok=True)
-    # The checkpoint plugin (checkpoint_plugin.py) and its checkpoint_context.py are in this folder, not in CandyCrunch's package
-    test_env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [str(TRAINING_DIR), os.environ.get("PYTHONPATH")]))}
+    # The checkpoint plugin (checkpoint_plugin.py) and its checkpoint_context.py are in this folder, not in CandyCrunch's package.
+    # The test needs no other plugin, so pytest does not autoload the installed ones: a broken one would stop it before it starts
+    # (e.g. "No module named 'platformdirs.pytest_plugin'" when an older platformdirs in ~/.local shadows the environment's)
+    test_env = {**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
+                "PYTHONPATH": os.pathsep.join(filter(None, [str(TRAINING_DIR), os.environ.get("PYTHONPATH")]))}
     seeds = list(dict.fromkeys(args.random_seeds))
     accuracy_results = []
     failed_seeds = []
@@ -865,7 +875,7 @@ def train_and_test_seeds(args):
                 combined_csv.replace(csv_path)
                 print(f"Saved accuracy results to {csv_path}", flush=True)
             else:
-                print(f"No accuracy results collected for seed {seed}.", file=sys.stderr)
+                print(f"No accuracy results collected for seed {seed} (pytest exit code {result.returncode}).", file=sys.stderr)
             if result.returncode != 0 or not has_results:
                 failed_seeds.append(seed)
             # An assertion failure can still produce scores. A pytest startup or execution error stops the sweep.
@@ -873,7 +883,8 @@ def train_and_test_seeds(args):
                 print(f"Pytest exited with code {result.returncode} for seed {seed}.", file=sys.stderr)
                 break
     if failed_seeds:
-        print(f"Accuracy testing failed for seeds {', '.join(map(str, failed_seeds))}.", file=sys.stderr)
+        print(f"Accuracy testing failed for seeds {', '.join(map(str, failed_seeds))}. Their checkpoints are saved; score them with "
+              "python tests/evaluate_candycrunch_models.py", file=sys.stderr)
     return int(bool(failed_seeds))
 
 # ================================================================

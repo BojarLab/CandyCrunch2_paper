@@ -1,14 +1,15 @@
 """Opt-in pytest checkpoint selection for CandyCrunch's accuracy test.
 
-Example (run from the repository root, with candycrunch_training/ on PYTHONPATH, as tests/evaluate_models.py runs it)::
+Example (run from the repository root, as tests/evaluate_candycrunch_models.py runs it: with candycrunch_training/ on PYTHONPATH, and
+with pytest's plugin autoloading off, so that a broken plugin of another installed package cannot stop the test)::
 
-    PYTHONPATH=candycrunch_training python -m pytest -o addopts= -p checkpoint_plugin --checkpoint trained_models/<checkpoint>.pt \
-        --accuracy-csv scores.csv tests/test_CandyCrunch.py -k candycrunch_accuracy
+    PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTHONPATH=candycrunch_training python -m pytest -o addopts= -p checkpoint_plugin \
+        --checkpoint trained_models/<checkpoint>.pt --accuracy-csv scores.csv tests/test_CandyCrunch.py -k candycrunch_accuracy
 
 --checkpoint makes the checkpoint the default model of wrap_inference (checkpoint_context.use_checkpoint); pytest-xdist workers each
-load it. Tests specifically comparing the shipped PyTorch and ONNX models should run without it.
+load it (with autoloading off, -n needs -p xdist). Tests specifically comparing the shipped PyTorch and ONNX models should run without it.
 --accuracy-csv writes the run's scores: one row per test set and input format, with F1, precision, recall and the error counts
-(NotPicked, Wrong, FP) averaged over the set's files. tests/evaluate_models.py collects these rows per seed in Results/.
+(NotPicked, Wrong, FP) averaged over the set's files. tests/evaluate_candycrunch_models.py collects these rows per seed in Results/.
 Batch and quantification scores are left out.
 """
 

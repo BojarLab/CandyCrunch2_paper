@@ -25,8 +25,16 @@ Code, data, and reproducible analyses accompanying the CandyCrunch2 paper.
 | `candycrunch_training/` | CandyCrunch training (`training_script.py`), contrastive pretraining, losses, the model definitions the checkpoints were trained with, and the checkpoint plugin used for scoring |
 | `glycotrans_training/` | GlycoBERT and GlycoBART training on the same split (see below) |
 | `trained_models/` | Trained models: `CandyCrunch_*.pt`, `glycobert_models/`, `glycobart_models/` |
-| `tests/` | Evaluation: `evaluate_cnadycrunch_models.py` (CandyCrunch checkpoints), `evaluate_GlycoTrans_models.py` with `glycotrans_adapter.py` (GlycoBERT/GlycoBART), test runs in `tests/data/` |
+| `tests/` | Evaluation: `evaluate_candycrunch_models.py` (CandyCrunch checkpoints), `evaluate_GlycoTrans_models.py` with `glycotrans_adapter.py` (GlycoBERT/GlycoBART), test runs in `tests/data/` |
 | `Results/` | Evaluation results are saved here and rsults are reported in the results_report.ipynb|
+
+## Environment
+
+```bash
+conda env create -f environment.yml   # creates candycrunch2: Python 3.12, Linux
+conda activate candycrunch2
+pip install -r requirements-dev.txt   # pytest and tabulate, to score the models (tests/)
+```
 
 ## Data and trained models (Zenodo)
 

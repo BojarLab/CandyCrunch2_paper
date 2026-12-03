@@ -1,6 +1,6 @@
 """Evaluate new or changed training checkpoints and update the benchmark plot.
 
-Run python tests/evaluate_models.py (the paths are relative to the repository, so from any folder): it scores the
+Run python tests/evaluate_candycrunch_models.py (the paths are relative to the repository, so from any folder): it scores the
 checkpoints in trained_models/ with CandyCrunch's accuracy test (tests/test_CandyCrunch.py, with the checkpoint plugin of
 candycrunch_training/) and writes the scores and the plot to Results/. Use --dry-run to preview the sweep, or --force to
 refresh every score after an inference change.
@@ -36,8 +36,11 @@ def missing_test_files() -> list[str]:
 
 
 def test_environment() -> dict:
-    """os.environ with candycrunch_training/ on PYTHONPATH, so that pytest finds -p checkpoint_plugin (and its checkpoint_context)."""
-    return {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [str(TRAINING_DIR), os.environ.get("PYTHONPATH")]))}
+    """os.environ with candycrunch_training/ on PYTHONPATH, so that pytest finds -p checkpoint_plugin (and its checkpoint_context), and with
+    pytest's plugin autoloading off: the test needs no other plugin, and a broken one would stop it before it starts (e.g. "No module named
+    'platformdirs.pytest_plugin'" when an older platformdirs in ~/.local shadows the environment's)."""
+    return {**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
+            "PYTHONPATH": os.pathsep.join(filter(None, [str(TRAINING_DIR), os.environ.get("PYTHONPATH")]))}
 
 
 def checkpoint_identity(checkpoint: Path) -> tuple[str, int]:
