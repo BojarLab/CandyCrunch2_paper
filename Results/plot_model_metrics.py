@@ -78,6 +78,19 @@ def seed_metrics(scores: pd.DataFrame, columns: dict[str, str] = METRICS) -> pd.
     return scores.groupby("seed")[list(columns)].mean()
 
 
+def warn_missing_cases(model_names: list[str], results: list[pd.DataFrame]) -> None:
+    """Name the benchmark cases a seed has no scores for, out of all the models' cases: its mean is over fewer cases, so not comparable."""
+    every_case = set().union(*(set(zip(scores["test_dict"], scores["format"])) for scores in results))
+    for name, scores in zip(model_names, results):
+        missing = {}
+        for seed, seed_scores in scores.groupby("seed"):
+            for case in sorted(every_case - set(zip(seed_scores["test_dict"], seed_scores["format"]))):
+                missing.setdefault(case, []).append(str(seed))
+        if missing:
+            cases = "; ".join(f"{test_dict} {fmt} (seeds {', '.join(seeds)})" for (test_dict, fmt), seeds in missing.items())
+            print(f"Warning: {name} has no scores for {cases}. Its means are over fewer benchmark cases than the other models'.\n")
+
+
 def compare(
     baseline: pd.DataFrame, model: pd.DataFrame, columns: dict[str, str] = METRICS, lower_is_better: bool = False,
 ) -> tuple[pd.DataFrame, dict[str, int]]:
@@ -237,6 +250,7 @@ def main(figure: Figure = SCORES, description: str = __doc__) -> None:
             results.append(read_scores(path, figure.columns))
         except (OSError, TypeError, ValueError) as error:
             parser.error(f"{path}: {error}")
+    warn_missing_cases(model_names, results)
     per_seed = [seed_metrics(scores, figure.columns) for scores in results]
     seed_counts = [len(seeds) for seeds in per_seed]
 

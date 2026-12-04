@@ -6,7 +6,7 @@
         "mtime_ns": 1795468805108136738,
         "name": "CandyCrunch_CNN2_MoC10K4W0.1S_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_UnsupConPtE10T0.1_avg_SD123_full20261109.pt"
       },
-      "pytest_exit_code": 1,
+      "pytest_exit_code": 0,
       "rows": 36
     },
     "42": {
@@ -15,7 +15,7 @@
         "mtime_ns": 1795454870558878432,
         "name": "CandyCrunch_CNN2_MoC10K4W0.1S_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_UnsupConPtE10T0.1_avg_SD42_full20261109.pt"
       },
-      "pytest_exit_code": 1,
+      "pytest_exit_code": 0,
       "rows": 36
     },
     "456": {
@@ -33,7 +33,7 @@
         "mtime_ns": 1795491301611353738,
         "name": "CandyCrunch_CNN2_MoC10K4W0.1S_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_UnsupConPtE10T0.1_avg_SD789_full20261109.pt"
       },
-      "pytest_exit_code": 1,
+      "pytest_exit_code": 0,
       "rows": 36
     },
     "999": {
@@ -42,7 +42,7 @@
         "mtime_ns": 1795498027750896159,
         "name": "CandyCrunch_CNN2_MoC10K4W0.1S_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_UnsupConPtE10T0.1_avg_SD999_full20261109.pt"
       },
-      "pytest_exit_code": 1,
+      "pytest_exit_code": 0,
       "rows": 36
     }
   },
@@ -53,8 +53,8 @@
         "mtime_ns": 1796257888850734693,
         "name": "CandyCrunch_CNN2_MoC10K4W0.1S_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_avg_SD123_full20240110.pt"
       },
-      "pytest_exit_code": 1,
-      "rows": 35
+      "pytest_exit_code": 0,
+      "rows": 36
     },
     "42": {
       "file": {
@@ -62,8 +62,8 @@
         "mtime_ns": 1796253890792779768,
         "name": "CandyCrunch_CNN2_MoC10K4W0.1S_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_avg_SD42_full20240110.pt"
       },
-      "pytest_exit_code": 1,
-      "rows": 35
+      "pytest_exit_code": 0,
+      "rows": 36
     },
     "456": {
       "file": {
@@ -71,8 +71,8 @@
         "mtime_ns": 1796261511414824564,
         "name": "CandyCrunch_CNN2_MoC10K4W0.1S_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_avg_SD456_full20240110.pt"
       },
-      "pytest_exit_code": 1,
-      "rows": 35
+      "pytest_exit_code": 0,
+      "rows": 36
     },
     "789": {
       "file": {
@@ -80,8 +80,8 @@
         "mtime_ns": 1796265515086615451,
         "name": "CandyCrunch_CNN2_MoC10K4W0.1S_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_avg_SD789_full20240110.pt"
       },
-      "pytest_exit_code": 1,
-      "rows": 35
+      "pytest_exit_code": 0,
+      "rows": 36
     },
     "999": {
       "file": {
@@ -89,8 +89,8 @@
         "mtime_ns": 1796268923932671972,
         "name": "CandyCrunch_CNN2_MoC10K4W0.1S_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_avg_SD999_full20240110.pt"
       },
-      "pytest_exit_code": 1,
-      "rows": 35
+      "pytest_exit_code": 0,
+      "rows": 36
     }
   },
   "CNN2_MoC10K4W0.1S_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_avg_full20261109": {
@@ -100,7 +100,7 @@
         "mtime_ns": 1795472322698534527,
         "name": "CandyCrunch_CNN2_MoC10K4W0.1S_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_avg_SD123_full20261109.pt"
       },
-      "pytest_exit_code": 1,
+      "pytest_exit_code": 0,
       "rows": 36
     },
     "42": {
@@ -109,7 +109,7 @@
         "mtime_ns": 1795469140308102238,
         "name": "CandyCrunch_CNN2_MoC10K4W0.1S_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_avg_SD42_full20261109.pt"
       },
-      "pytest_exit_code": 1,
+      "pytest_exit_code": 0,
       "rows": 36
     },
     "456": {
@@ -118,7 +118,7 @@
         "mtime_ns": 1795475500326023012,
         "name": "CandyCrunch_CNN2_MoC10K4W0.1S_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_avg_SD456_full20261109.pt"
       },
-      "pytest_exit_code": 1,
+      "pytest_exit_code": 0,
       "rows": 36
     },
     "789": {
@@ -127,7 +127,7 @@
         "mtime_ns": 1795478682877643634,
         "name": "CandyCrunch_CNN2_MoC10K4W0.1S_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_avg_SD789_full20261109.pt"
       },
-      "pytest_exit_code": 1,
+      "pytest_exit_code": 0,
       "rows": 36
     },
     "999": {
@@ -136,339 +136,109 @@
         "mtime_ns": 1795481813326066922,
         "name": "CandyCrunch_CNN2_MoC10K4W0.1S_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_avg_SD999_full20261109.pt"
       },
-      "pytest_exit_code": 1,
+      "pytest_exit_code": 0,
       "rows": 36
     }
   },
-  "CNN2_MoC10K4W0.1_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_UnsupConPtE10T0.1_avg_full20261109": {
+  "CNN2_MoC10K4W0.1_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_UnsupConPtE10T0.1_avg_full20261109": {},
+  "CNN2_MoC10K4W0.1_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_avg_full20261109": {},
+  "CNN2_ShCl_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_UnsupConPtE10T0.1_avg_full20261109": {},
+  "CNN2_ShCl_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_avg_full20261109": {},
+  "CNN_ShCl_GShS_CMLOSS_NoCS_UnsupConPtE10T0.1_avg_full20261109": {},
+  "CNN_ShCl_GShS_CMLOSS_NoCS_avg_full20240110": {},
+  "CNN_ShCl_GShS_CMLOSS_NoCS_avg_full20261109": {},
+  "GlycoBART_E30_B64_GShS_avg_full20261109": {
     "123": {
       "file": {
-        "bytes": 124766764,
-        "mtime_ns": 1795529006867153623,
-        "name": "CandyCrunch_CNN2_MoC10K4W0.1_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_UnsupConPtE10T0.1_avg_SD123_full20261109.pt"
+        "bytes": 2403,
+        "mtime_ns": 1796311480514143132,
+        "name": "GlycoBART_E30_B64_GShS_avg_SD123_full20261109.pt"
       },
       "pytest_exit_code": 1,
       "rows": 36
     },
     "42": {
       "file": {
-        "bytes": 124766641,
-        "mtime_ns": 1795521078420916167,
-        "name": "CandyCrunch_CNN2_MoC10K4W0.1_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_UnsupConPtE10T0.1_avg_SD42_full20261109.pt"
+        "bytes": 2397,
+        "mtime_ns": 1796311480514143132,
+        "name": "GlycoBART_E30_B64_GShS_avg_SD42_full20261109.pt"
       },
       "pytest_exit_code": 1,
       "rows": 36
     },
     "456": {
       "file": {
-        "bytes": 124766764,
-        "mtime_ns": 1795537679742942761,
-        "name": "CandyCrunch_CNN2_MoC10K4W0.1_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_UnsupConPtE10T0.1_avg_SD456_full20261109.pt"
+        "bytes": 2403,
+        "mtime_ns": 1796311480514143132,
+        "name": "GlycoBART_E30_B64_GShS_avg_SD456_full20261109.pt"
       },
-      "pytest_exit_code": 1,
+      "pytest_exit_code": 0,
       "rows": 36
     },
     "789": {
       "file": {
-        "bytes": 124766764,
-        "mtime_ns": 1795544244712817311,
-        "name": "CandyCrunch_CNN2_MoC10K4W0.1_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_UnsupConPtE10T0.1_avg_SD789_full20261109.pt"
+        "bytes": 2403,
+        "mtime_ns": 1796311480514143132,
+        "name": "GlycoBART_E30_B64_GShS_avg_SD789_full20261109.pt"
       },
-      "pytest_exit_code": 1,
+      "pytest_exit_code": 0,
       "rows": 36
     },
     "999": {
       "file": {
-        "bytes": 124766764,
-        "mtime_ns": 1795550801745815349,
-        "name": "CandyCrunch_CNN2_MoC10K4W0.1_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_UnsupConPtE10T0.1_avg_SD999_full20261109.pt"
+        "bytes": 2403,
+        "mtime_ns": 1796311480514143132,
+        "name": "GlycoBART_E30_B64_GShS_avg_SD999_full20261109.pt"
       },
-      "pytest_exit_code": 1,
+      "pytest_exit_code": 0,
       "rows": 36
     }
   },
-  "CNN2_MoC10K4W0.1_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_avg_full20261109": {
+  "GlycoBERT_E50_B128_GShS_avg_full20261109": {
     "123": {
       "file": {
-        "bytes": 124763270,
-        "mtime_ns": 1795453257490705389,
-        "name": "CandyCrunch_CNN2_MoC10K4W0.1_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_avg_SD123_full20261109.pt"
+        "bytes": 2345,
+        "mtime_ns": 1796250409913334911,
+        "name": "GlycoBERT_E50_B128_GShS_avg_SD123_full20261109.pt"
       },
-      "pytest_exit_code": 1,
+      "pytest_exit_code": 0,
       "rows": 36
     },
     "42": {
       "file": {
-        "bytes": 124763147,
-        "mtime_ns": 1795450138897893676,
-        "name": "CandyCrunch_CNN2_MoC10K4W0.1_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_avg_SD42_full20261109.pt"
+        "bytes": 2339,
+        "mtime_ns": 1796250409897334754,
+        "name": "GlycoBERT_E50_B128_GShS_avg_SD42_full20261109.pt"
       },
-      "pytest_exit_code": 1,
+      "pytest_exit_code": 0,
       "rows": 36
     },
     "456": {
       "file": {
-        "bytes": 124763270,
-        "mtime_ns": 1795456399580790070,
-        "name": "CandyCrunch_CNN2_MoC10K4W0.1_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_avg_SD456_full20261109.pt"
+        "bytes": 2345,
+        "mtime_ns": 1796250409932335098,
+        "name": "GlycoBERT_E50_B128_GShS_avg_SD456_full20261109.pt"
       },
-      "pytest_exit_code": 1,
+      "pytest_exit_code": 0,
       "rows": 36
     },
     "789": {
       "file": {
-        "bytes": 124763270,
-        "mtime_ns": 1795459576956212253,
-        "name": "CandyCrunch_CNN2_MoC10K4W0.1_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_avg_SD789_full20261109.pt"
+        "bytes": 2345,
+        "mtime_ns": 1796250409957335344,
+        "name": "GlycoBERT_E50_B128_GShS_avg_SD789_full20261109.pt"
       },
-      "pytest_exit_code": 1,
+      "pytest_exit_code": 0,
       "rows": 36
     },
     "999": {
       "file": {
-        "bytes": 124763270,
-        "mtime_ns": 1795462753251676036,
-        "name": "CandyCrunch_CNN2_MoC10K4W0.1_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_avg_SD999_full20261109.pt"
+        "bytes": 2345,
+        "mtime_ns": 1796250409958335354,
+        "name": "GlycoBERT_E50_B128_GShS_avg_SD999_full20261109.pt"
       },
-      "pytest_exit_code": 1,
+      "pytest_exit_code": 0,
       "rows": 36
     }
-  },
-  "CNN2_ShCl_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_UnsupConPtE10T0.1_avg_full20261109": {
-    "123": {
-      "file": {
-        "bytes": 39448034,
-        "mtime_ns": 1795551076548156634,
-        "name": "CandyCrunch_CNN2_ShCl_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_UnsupConPtE10T0.1_avg_SD123_full20261109.pt"
-      },
-      "pytest_exit_code": 1,
-      "rows": 36
-    },
-    "42": {
-      "file": {
-        "bytes": 39447931,
-        "mtime_ns": 1795543352198806398,
-        "name": "CandyCrunch_CNN2_ShCl_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_UnsupConPtE10T0.1_avg_SD42_full20261109.pt"
-      },
-      "pytest_exit_code": 1,
-      "rows": 36
-    },
-    "456": {
-      "file": {
-        "bytes": 39448034,
-        "mtime_ns": 1795564387722215743,
-        "name": "CandyCrunch_CNN2_ShCl_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_UnsupConPtE10T0.1_avg_SD456_full20261109.pt"
-      },
-      "pytest_exit_code": 1,
-      "rows": 36
-    },
-    "789": {
-      "file": {
-        "bytes": 39448034,
-        "mtime_ns": 1795577629676904002,
-        "name": "CandyCrunch_CNN2_ShCl_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_UnsupConPtE10T0.1_avg_SD789_full20261109.pt"
-      },
-      "pytest_exit_code": 1,
-      "rows": 36
-    },
-    "999": {
-      "file": {
-        "bytes": 39448034,
-        "mtime_ns": 1795590812325241938,
-        "name": "CandyCrunch_CNN2_ShCl_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_UnsupConPtE10T0.1_avg_SD999_full20261109.pt"
-      },
-      "pytest_exit_code": 1,
-      "rows": 36
-    }
-  },
-  "CNN2_ShCl_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_avg_full20261109": {
-    "123": {
-      "file": {
-        "bytes": 39439588,
-        "mtime_ns": 1795536719899352185,
-        "name": "CandyCrunch_CNN2_ShCl_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_avg_SD123_full20261109.pt"
-      },
-      "pytest_exit_code": 1,
-      "rows": 36
-    },
-    "42": {
-      "file": {
-        "bytes": 39439421,
-        "mtime_ns": 1795534421072446343,
-        "name": "CandyCrunch_CNN2_ShCl_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_avg_SD42_full20261109.pt"
-      },
-      "pytest_exit_code": 1,
-      "rows": 36
-    },
-    "456": {
-      "file": {
-        "bytes": 39439588,
-        "mtime_ns": 1795538941185369396,
-        "name": "CandyCrunch_CNN2_ShCl_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_avg_SD456_full20261109.pt"
-      },
-      "pytest_exit_code": 1,
-      "rows": 36
-    },
-    "789": {
-      "file": {
-        "bytes": 39439588,
-        "mtime_ns": 1795541153952444637,
-        "name": "CandyCrunch_CNN2_ShCl_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_avg_SD789_full20261109.pt"
-      },
-      "pytest_exit_code": 1,
-      "rows": 36
-    },
-    "999": {
-      "file": {
-        "bytes": 39439588,
-        "mtime_ns": 1795543360060606417,
-        "name": "CandyCrunch_CNN2_ShCl_GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS_avg_SD999_full20261109.pt"
-      },
-      "pytest_exit_code": 1,
-      "rows": 36
-    }
-  },
-  "CNN_ShCl_GShS_CMLOSS_NoCS_UnsupConPtE10T0.1_avg_full20261109": {
-    "123": {
-      "file": {
-        "bytes": 52355244,
-        "mtime_ns": 1795641595367551703,
-        "name": "CandyCrunch_CNN_ShCl_GShS_CMLOSS_NoCS_UnsupConPtE10T0.1_avg_SD123_full20261109.pt"
-      },
-      "pytest_exit_code": 1,
-      "rows": 36
-    },
-    "42": {
-      "file": {
-        "bytes": 52355135,
-        "mtime_ns": 1795627684205571290,
-        "name": "CandyCrunch_CNN_ShCl_GShS_CMLOSS_NoCS_UnsupConPtE10T0.1_avg_SD42_full20261109.pt"
-      },
-      "pytest_exit_code": 1,
-      "rows": 36
-    },
-    "456": {
-      "file": {
-        "bytes": 52355244,
-        "mtime_ns": 1795652784597878999,
-        "name": "CandyCrunch_CNN_ShCl_GShS_CMLOSS_NoCS_UnsupConPtE10T0.1_avg_SD456_full20261109.pt"
-      },
-      "pytest_exit_code": 1,
-      "rows": 36
-    },
-    "789": {
-      "file": {
-        "bytes": 52355244,
-        "mtime_ns": 1795668076884390583,
-        "name": "CandyCrunch_CNN_ShCl_GShS_CMLOSS_NoCS_UnsupConPtE10T0.1_avg_SD789_full20261109.pt"
-      },
-      "pytest_exit_code": 1,
-      "rows": 36
-    },
-    "999": {
-      "file": {
-        "bytes": 52355244,
-        "mtime_ns": 1795680657666177937,
-        "name": "CandyCrunch_CNN_ShCl_GShS_CMLOSS_NoCS_UnsupConPtE10T0.1_avg_SD999_full20261109.pt"
-      },
-      "pytest_exit_code": 1,
-      "rows": 36
-    }
-  },
-  "CNN_ShCl_GShS_CMLOSS_NoCS_avg_full20240110": {
-    "123": {
-      "file": {
-        "bytes": 49709186,
-        "mtime_ns": 1796271739723069983,
-        "name": "CandyCrunch_CNN_ShCl_GShS_CMLOSS_NoCS_avg_SD123_full20240110.pt"
-      },
-      "pytest_exit_code": 1,
-      "rows": 33
-    },
-    "42": {
-      "file": {
-        "bytes": 49709077,
-        "mtime_ns": 1796261034354155620,
-        "name": "CandyCrunch_CNN_ShCl_GShS_CMLOSS_NoCS_avg_SD42_full20240110.pt"
-      },
-      "pytest_exit_code": 1,
-      "rows": 33
-    },
-    "456": {
-      "file": {
-        "bytes": 49709186,
-        "mtime_ns": 1796282083558321908,
-        "name": "CandyCrunch_CNN_ShCl_GShS_CMLOSS_NoCS_avg_SD456_full20240110.pt"
-      },
-      "pytest_exit_code": 1,
-      "rows": 34
-    },
-    "789": {
-      "file": {
-        "bytes": 49709186,
-        "mtime_ns": 1796292430110222541,
-        "name": "CandyCrunch_CNN_ShCl_GShS_CMLOSS_NoCS_avg_SD789_full20240110.pt"
-      },
-      "pytest_exit_code": 1,
-      "rows": 33
-    },
-    "999": {
-      "file": {
-        "bytes": 49709186,
-        "mtime_ns": 1796302748972928722,
-        "name": "CandyCrunch_CNN_ShCl_GShS_CMLOSS_NoCS_avg_SD999_full20240110.pt"
-      },
-      "pytest_exit_code": 1,
-      "rows": 33
-    }
-  },
-  "CNN_ShCl_GShS_CMLOSS_NoCS_avg_full20261109": {
-    "123": {
-      "file": {
-        "bytes": 52346242,
-        "mtime_ns": 1795442496975467489,
-        "name": "CandyCrunch_CNN_ShCl_GShS_CMLOSS_NoCS_avg_SD123_full20261109.pt"
-      },
-      "pytest_exit_code": 1,
-      "rows": 36
-    },
-    "42": {
-      "file": {
-        "bytes": 52346133,
-        "mtime_ns": 1795437895177898611,
-        "name": "CandyCrunch_CNN_ShCl_GShS_CMLOSS_NoCS_avg_SD42_full20261109.pt"
-      },
-      "pytest_exit_code": 1,
-      "rows": 36
-    },
-    "456": {
-      "file": {
-        "bytes": 52346242,
-        "mtime_ns": 1795447263332425556,
-        "name": "CandyCrunch_CNN_ShCl_GShS_CMLOSS_NoCS_avg_SD456_full20261109.pt"
-      },
-      "pytest_exit_code": 1,
-      "rows": 36
-    },
-    "789": {
-      "file": {
-        "bytes": 52346242,
-        "mtime_ns": 1795451864145837311,
-        "name": "CandyCrunch_CNN_ShCl_GShS_CMLOSS_NoCS_avg_SD789_full20261109.pt"
-      },
-      "pytest_exit_code": 1,
-      "rows": 36
-    },
-    "999": {
-      "file": {
-        "bytes": 52346242,
-        "mtime_ns": 1795456441150833022,
-        "name": "CandyCrunch_CNN_ShCl_GShS_CMLOSS_NoCS_avg_SD999_full20261109.pt"
-      },
-      "pytest_exit_code": 1,
-      "rows": 36
-    }
-  },
-  "GlycoBART_E30_B64_GShS_avg_full20261109": {},
-  "GlycoBERT_E50_B128_GShS_avg_full20261109": {}
+  }
 }

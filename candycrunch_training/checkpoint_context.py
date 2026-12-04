@@ -14,6 +14,29 @@ import importlib
 import inspect
 
 
+def _tolerant_canonicalize(glycans, canonicalize_iupac):
+    """None for a vocabulary that glycowork canonicalizes throughout. For one with classes it cannot (the 2024 vocabulary has four with
+    unbalanced brackets), a canonicalize_iupac for prediction.py that returns such strings unchanged: wrap_inference canonicalizes the
+    sialylated candidates of a PGC run and would otherwise stop at them. A prediction of such a class scores as wrong in the accuracy test."""
+    malformed = []
+    for glycan in glycans:
+        try:
+            canonicalize_iupac(glycan)
+        except ValueError:
+            malformed.append(glycan)
+    if not malformed:
+        return None
+    print(f"{len(malformed)} classes of this checkpoint are no valid IUPAC; inference keeps them as written: {malformed}")
+
+    def tolerant(glycan, *args, **kwargs):
+        try:
+            return canonicalize_iupac(glycan, *args, **kwargs)
+        except ValueError:
+            return glycan
+
+    return tolerant
+
+
 @contextmanager
 def use_checkpoint(model_path, device=None, temperature=1.15):
     """Temporarily select a checkpoint for unchanged inference calls.
@@ -29,6 +52,10 @@ def use_checkpoint(model_path, device=None, temperature=1.15):
     selected_device = device if device is not None else ("cuda:0" if torch.cuda.is_available() else "cpu")
     loaded = load_checkpoint(model_path, device=selected_device, temperature=temperature)
     prediction = importlib.import_module("candycrunch.prediction")
+    # prediction.py imports PyTorch at its first prediction and then sets its device to the GPU if there is one, which would undo the device
+    # set below (a model on the CPU would get its inputs on the GPU). Imported now, its device is the one set here
+    if hasattr(prediction, "_torch"):
+        prediction._torch()
     defaults = {
         "model": loaded["model"],
         "glycans": loaded["glycans"],
@@ -43,6 +70,9 @@ def use_checkpoint(model_path, device=None, temperature=1.15):
         "comp_vector_order": loaded["comp_vector_order"],
         "device": selected_device,
     }
+    tolerant = _tolerant_canonicalize(loaded["glycans"], prediction.canonicalize_iupac)
+    if tolerant is not None:
+        module_values["canonicalize_iupac"] = tolerant
     with ExitStack() as cleanup:
         for name, value in module_values.items():
             cleanup.callback(setattr, prediction, name, getattr(prediction, name))

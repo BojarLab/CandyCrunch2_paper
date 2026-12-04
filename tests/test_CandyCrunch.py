@@ -472,7 +472,18 @@ def evaluate_predictions(predictions, gt, rt_col, mass_thresh, RT_thresh, verbos
   if len(predictions)==0:
     print('empty preds')
     return 0, 0, 0, 0, 0, 0, 0, 0, 0
-  predictions['top1_pred'] = predictions['top1_pred'].map({g: canonicalize_iupac(g) for g in predictions['top1_pred'].unique()})
+  # A predicted class that is no valid glycan (the 2024 vocabulary has four with unbalanced brackets) is a wrong prediction, scored 0, not an
+  # error that leaves the whole test set unscored
+  canonical, invalid = {}, set()
+  for glycan in predictions['top1_pred'].unique():
+    try:
+      canonical[glycan] = canonicalize_iupac(glycan)
+    except ValueError:
+      canonical[glycan] = glycan
+      invalid.add(glycan)
+  if invalid:
+    print(f'{len(invalid)} predicted glycans are no valid IUPAC and score as wrong: {sorted(invalid)}')
+  predictions['top1_pred'] = predictions['top1_pred'].map(canonical)
   # a blank charge (e.g. an open mapping-file row whose ion is unknown) counts as singly charged, as a ground truth without the column
   gt_charges = np.nan_to_num(gt['charge'].values.astype(float), nan = -1) if 'charge' in gt.columns else np.full(len(gt), -1)
   pairs = predictions[['m/z', 'RT']].round(2).values
@@ -484,7 +495,7 @@ def evaluate_predictions(predictions, gt, rt_col, mass_thresh, RT_thresh, verbos
   new_md = add_pred_column(merge_df,'batch_pred', matched_pairs, predictions, rt_col)
   similarity_scores = []
   for gt_glycan, pred_glycan in zip(new_md['glycan'],new_md['batch_pred']):
-    if not (isinstance(gt_glycan, str) and isinstance(pred_glycan, str)):
+    if not (isinstance(gt_glycan, str) and isinstance(pred_glycan, str)) or pred_glycan in invalid:
       similarity_scores.append(0.0)
       continue
     if '{' in gt_glycan:
