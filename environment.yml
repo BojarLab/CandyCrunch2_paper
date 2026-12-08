@@ -199,6 +199,7 @@ dependencies:
       - shellingham==1.5.4
       - six==1.17.0
       - soupsieve==4.1.4
+      - statsmodels==0.15.0
       - sympy==1.14.0
       - tabulate==0.10.0
       - terminado==0.18.1

@@ -15,18 +15,20 @@ from scipy import stats
 # Results/: the model CSVs that tests/evaluate_models.py writes, and the plots
 RESULTS_DIR = Path(__file__).resolve().parent
 CNN2_SETTING = "GShS_HD1024_N(layer)_ACT(leaky_relu)_EACT(leaky_relu)_RU6D(Pw)CH64SE(F)_CELOSS_NoCS"
+# Display names. Pr: contrastive pretraining of the encoder (UnsupConPtE10T0.1), written after the model's name (CNN2.Pr,
+# CNN2.MoC10K4Pr). CNN2.MoC10K4sPr trained on the current data is the model of CandyCrunch2. Models are listed in this order
 MODEL_LABELS = {
     "CNN_ShCl_GShS_CMLOSS_NoCS_avg_full20261109": "CNN(2024)",
-    "GlycoBERT_E50_B128_GShS_avg_full20261109": "GlycoBERT",
-    "GlycoBART_E30_B64_GShS_avg_full20261109": "GlycoBART",
-    "CNN_ShCl_GShS_CMLOSS_NoCS_UnsupConPtE10T0.1_avg_full20261109": "CNN(2024) + pretraining",
+    "CNN_ShCl_GShS_CMLOSS_NoCS_UnsupConPtE10T0.1_avg_full20261109": "CNN(2024).Pr",
     f"CNN2_ShCl_{CNN2_SETTING}_avg_full20261109": "CNN2",
-    f"CNN2_ShCl_{CNN2_SETTING}_UnsupConPtE10T0.1_avg_full20261109": "CNN2 + pretraining",
-    # f"CNN2_MoC10K1W0.1_{CNN2_SETTING}_avg_full20261109": "CNN2 · MoC10K1",
+    f"CNN2_ShCl_{CNN2_SETTING}_UnsupConPtE10T0.1_avg_full20261109": "CNN2.Pr",
+    # f"CNN2_MoC10K1W0.1_{CNN2_SETTING}_avg_full20261109": "CNN2.MoC10K1",
     f"CNN2_MoC10K4W0.1_{CNN2_SETTING}_avg_full20261109": "CNN2.MoC10K4",
+    f"CNN2_MoC10K4W0.1_{CNN2_SETTING}_UnsupConPtE10T0.1_avg_full20261109": "CNN2.MoC10K4Pr",
     f"CNN2_MoC10K4W0.1S_{CNN2_SETTING}_avg_full20261109": "CNN2.MoC10K4s",
-    f"CNN2_MoC10K4W0.1_{CNN2_SETTING}_UnsupConPtE10T0.1_avg_full20261109": ("CNN2.MoC10K4 + pretraining"),
-    f"CNN2_MoC10K4W0.1S_{CNN2_SETTING}_UnsupConPtE10T0.1_avg_full20261109": ("CNN2.MoC10K4s + pretraining")}
+    f"CNN2_MoC10K4W0.1S_{CNN2_SETTING}_UnsupConPtE10T0.1_avg_full20261109": "CNN2.MoC10K4sPr",
+    "GlycoBERT_E50_B128_GShS_avg_full20261109": "GlycoBERT",
+    "GlycoBART_E30_B64_GShS_avg_full20261109": "GlycoBART"}
 METRICS = {"F1": "F1", "Prec": "Precision", "Rec": "Recall"}
 # A benchmark case is one test set in one input format (GPST000153_N and _O are scored from both mzML and xlsx)
 CASE = ["test_dict", "format"]
@@ -62,7 +64,9 @@ def discover_results(directory: Path, columns: dict[str, str] = METRICS) -> list
                 continue
         if required.issubset(columns):
             paths.append(path)
-    return sorted(paths, key=lambda p: MODEL_LABELS.get(p.stem, p.stem))
+    # In MODEL_LABELS' order (CNN(2024) first, the baseline of the tests), then any other setting by its file name
+    order = {stem: index for index, stem in enumerate(MODEL_LABELS)}
+    return sorted(paths, key=lambda p: (order.get(p.stem, len(order)), p.stem))
 
 
 def read_scores(path: Path, columns: dict[str, str] = METRICS) -> pd.DataFrame:
