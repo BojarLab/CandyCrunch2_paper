@@ -246,3 +246,5 @@ Results/.evaluate_models.lock
 **/evaluate_models_*/
 # Scores of a local re-run (README: Data and trained models), kept beside the paper's
 Results/reproduced/
+# The notebook's machine-specific locations (Results/cc2_analyses.ipynb)
+Results/local_paths.json

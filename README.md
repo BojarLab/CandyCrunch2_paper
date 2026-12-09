@@ -26,7 +26,16 @@ Code, data, and reproducible analyses accompanying the CandyCrunch2 paper.
 | `glycotrans_training/` | GlycoBERT and GlycoBART training on the same split (see below) |
 | `trained_models/` | Trained models: `CandyCrunch_*.pt`, `glycobert_models/`, `glycobart_models/` |
 | `tests/` | Evaluation: `evaluate_candycrunch_models.py` (CandyCrunch checkpoints), `evaluate_GlycoTrans_models.py` with `glycotrans_adapter.py` (GlycoBERT/GlycoBART), test runs in `tests/data/` |
-| `Results/` | Evaluation results are saved here and rsults are reported in the results_report.ipynb|
+| `Results/` | Evaluation results are saved here and results are reported in the results_report.ipynb|
+| `Results/cc2_analyses.ipynb` | Every figure, statistic, and source-data workbook of the paper (see below) |
+| `Results/fallback/` | What each of the notebook's analyses draws its figures and source data from |
+
+## Figures and source data
+
+`Results/cc2_analyses.ipynb` computes every figure of the paper with its statistics and source-data workbook, one cell per analysis. Run it from
+`Results/`: each analysis draws from its file in `Results/fallback/`, so the whole notebook runs without the raw data and writes every figure (PDF
+and PNG) and workbook to `Results/figures/`. Where the full inputs are on the machine (raw runs, benchmark predictions, training tables; their
+locations are set in the notebook's setup cell or in a `local_paths.json` beside it), each analysis recomputes from them and rewrites its fallback.
 
 ## Environment
 
