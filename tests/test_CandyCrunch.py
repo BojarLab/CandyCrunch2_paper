@@ -33,6 +33,14 @@ BASE_DIR = pathlib.Path(__file__).parent.parent  # Go up one level from the test
 # CC_TEST_DATA_DIR: an alternate data folder (e.g., hardlinks with regenerated .xlsx), for measuring regenerated inputs
 TEST_DATA_DIR = pathlib.Path(os.environ["CC_TEST_DATA_DIR"]) if os.environ.get("CC_TEST_DATA_DIR") else BASE_DIR / "tests" / "data"
 TEST_DICTS = [
+    {'name': '240529_4962_5b', 'args': {'glycan_class': 'O'}},
+    {'name': '2312134776_N_CD14', 'args': {'glycan_class': 'N'}},
+    {'name': '2312184776_O_CD7', 'args': {'glycan_class': 'O'}},
+    {'name': 'JC_211214_24N', 'args': {'glycan_class': 'N'}},
+    {'name': 'JC_220302DN2', 'args': {'glycan_class': 'N'}},
+    {'name': 'JC_220302DO3', 'args': {'glycan_class': 'O'}},
+    {'name': 'JC_221028MeN4', 'args': {'glycan_class': 'N'}},
+    {'name': 'JC_221028MeO2', 'args': {'glycan_class': 'O'}},
     {'name':'milk','args': {'glycan_class':'free'}, 'mass_threshold':0.5, 'RT_threshold':1},
     {'name':'GPST000350','args': {'glycan_class':'O'},'test_files':[x for x in os.listdir(f"{TEST_DATA_DIR}/GPST000350/") if 'O.' in x]},
     {'name':'GPST000350','args': {'glycan_class':'N'},'test_files':[x for x in os.listdir(f"{TEST_DATA_DIR}/GPST000350/") if 'N' in x]},
