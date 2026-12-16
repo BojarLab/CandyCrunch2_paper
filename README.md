@@ -40,7 +40,8 @@ locations are set in the notebook's setup cell or in a `local_paths.json` beside
 ## Environment
 
 ```bash
-conda env create -f environment.yml   # creates candycrunch2: Python 3.12, Linux
+conda env create -f environment.yml # creates candycrunch2: Python 3.12, Linux
+CONDA_CHANNEL_PRIORITY=flexible conda env create -f environment.yml # if the default channel priority is strict
 conda activate candycrunch2
 pip install -r requirements-dev.txt   # pytest and tabulate, to score the models (tests/)
 ```
