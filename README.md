@@ -109,6 +109,19 @@ What the parts of a setting name mean:
 Besides the checkpoints, training writes each model's metrics to `trained_models/metrics/` (with the classifier-routing heatmaps of
 the MoC models), and the pretraining settings save their pretrained encoder, with its metrics, in `trained_models/pretrained/`.
 
+During MoC fine-tuning, `trained_models/metrics/CandyCrunch_routing_<setting_name>/` contains two Viscose heatmaps for each
+training and validation epoch. Both use the same clustered order of routed experts. The shared expert has no routing weight.
+
+- `<phase>_epoch<NN>.png` shows mean routing weights for the 50 most frequent glycan classes.
+- `<phase>_epoch<NN>_specialization.png` shows how much each expert's mean weight differs from its overall mean in that phase,
+  in percentage points. Pink indicates higher weight and teal indicates lower weight. Each section labels the largest increase
+  for each expert among the groups shown. The plot includes all observed ion modes and derivatizations, the 20 most frequent
+  compositions and the 20 most frequent motif groups. The matching CSV gives spectrum counts and mean weights for every observed group.
+- `glycan_motifs.csv` maps each class ID to its glycan, composition and known glycowork motifs. A spectrum counts once for each
+  matching motif, including possible matches for uncertain structures. Compositions pool the spectra of all their isomers.
+
+These are routing preferences. A higher weight alone does not establish that an expert predicts that group more accurately.
+
 The commands only train (`--no-test-after-training`). Then score the new checkpoints:
 
 ```bash

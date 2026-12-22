@@ -11,8 +11,10 @@ import matplotlib
 from pathlib import Path
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import seaborn as sns
+import viscose as vc
 import os
+from glycowork.motif.annotate import annotate_dataset
+from scipy.cluster.hierarchy import leaves_list
 from sklearn.metrics import f1_score, matthews_corrcoef
 from sklearn.exceptions import UndefinedMetricWarning
 import random
@@ -21,7 +23,7 @@ with warnings.catch_warnings():
     warnings.filterwarnings("ignore", message=r"`torch\.jit\.script` is deprecated", category=FutureWarning)
     from glycowork.ml.model_training import EarlyStopping, disable_running_stats, enable_running_stats
 # candycrunch_training/model.py, as training_script.py imports it (the same SimpleDataset as CandyCrunch 1.0.2's candycrunch.model)
-from model import SimpleDataset
+from model import INSTRUMENT_CODES, SimpleDataset
 
 warnings.filterwarnings("ignore", category = UndefinedMetricWarning)
 warnings.filterwarnings("ignore", category = UserWarning, module = "sklearn")
@@ -197,14 +199,41 @@ def calculate_class_distribution(dataloader, num_classes):
     return class_counts, total_samples
 
 
+_ROUTING_SETTINGS = {
+    "Ion mode": (*INSTRUMENT_CODES["mode"], "unknown"),
+    "Derivatization": (*INSTRUMENT_CODES["modification"], "unknown"),
+}
+
+
+def _routing_setting_totals(num_experts, device):
+    """Spectrum counts and routing weight sums for each acquisition setting."""
+    return {
+        name: (torch.zeros(len(values), dtype=torch.long, device=device),
+               torch.zeros(len(values), num_experts, dtype=torch.float64, device=device))
+        for name, values in _ROUTING_SETTINGS.items()
+    }
+
+
+def _routing_motifs(glycans):
+    """One row per classifier label. A positive fractional count indicates a possible motif."""
+    counts = annotate_dataset(list(glycans), feature_set=["known"], condense=True)
+    present = counts.gt(0)
+    present["No known motif"] = ~present.any(axis=1)
+    return present
+
+
 def _accumulate_classifier_routing(
     class_sample_counts,
     expert_selection_counts,
     expert_responsibility_sums,
     labels,
     routing,
+    *,
+    setting_totals=None,
+    ion_mode=None,
+    derivatization=None,
 ):
-    """Accumulate classifier-expert routing statistics."""
+    """Accumulate routing by true class and by each spectrum's acquisition settings."""
     stats_device = class_sample_counts.device
     labels = labels.detach().reshape(-1).to(device=stats_device, dtype=torch.long)
     top_indices = routing["top_indices"].detach().to(device=stats_device, dtype=torch.long)
@@ -229,10 +258,11 @@ def _accumulate_classifier_routing(
     if labels.numel() == 0:
         return
 
-    expanded_labels = labels.unsqueeze(1).expand_as(top_indices)
     valid_routes = (top_indices >= 0) & (top_indices < num_experts)
-    route_classes = expanded_labels[valid_routes]
-    route_experts = top_indices[valid_routes]
+    samples, slots = valid_routes.nonzero(as_tuple=True)
+    route_classes = labels[samples]
+    route_experts = top_indices[samples, slots]
+    route_weights = top_weights[samples, slots]
 
     class_sample_counts.index_add_(
         0,
@@ -246,9 +276,73 @@ def _accumulate_classifier_routing(
     )
     expert_responsibility_sums.index_put_(
         (route_classes, route_experts),
-        top_weights[valid_routes],
+        route_weights,
         accumulate=True,
     )
+    if setting_totals is not None:
+        for name, values in (("Ion mode", ion_mode), ("Derivatization", derivatization)):
+            counts, sums = setting_totals[name]
+            codes = values.detach().reshape(-1).to(device=stats_device, dtype=torch.long)[valid_samples]
+            unknown = len(counts) - 1
+            codes = torch.where((codes >= 0) & (codes < unknown), codes, unknown)
+            counts.index_add_(0, codes, torch.ones_like(codes))
+            sums.index_put_((codes[samples], route_experts), route_weights.to(sums.dtype), accumulate=True)
+
+
+def _routing_group_means(class_counts, class_sums, setting_totals, compositions, motifs):
+    """Pool sample counts and weight sums before averaging, including classes outside the plot."""
+    experts = [f"Expert {i}" for i in range(class_sums.shape[1])]
+    classes = pd.DataFrame(class_sums.numpy(), columns=experts)
+    classes.insert(0, "spectra", class_counts.numpy())
+    groups = {"Overall": pd.DataFrame([classes.sum()], index=["All spectra"])}
+    for name, (counts, sums) in setting_totals.items():
+        frame = pd.DataFrame(sums.cpu().numpy(), index=_ROUTING_SETTINGS[name], columns=experts)
+        frame.insert(0, "spectra", counts.cpu().numpy())
+        groups[name] = frame
+    if compositions is not None:
+        groups["Composition"] = classes.groupby(np.asarray(compositions)).sum()
+    # A spectrum contributes once to every matching motif, even if it occurs multiple times.
+    groups["Motif"] = pd.DataFrame(
+        motifs.to_numpy(dtype=float).T @ classes.to_numpy(), index=motifs.columns, columns=classes.columns
+    )
+    totals = pd.concat(groups, names=["feature", "value"])
+    means = totals.loc[totals["spectra"] > 0].copy()
+    means["spectra"] = means["spectra"].astype(int)
+    means[experts] = means[experts].div(means["spectra"], axis=0)
+    return means
+
+
+def _plot_routing_specialization(means, path, title, expert_linkage, max_per_feature=20):
+    """Cluster common groups within each feature, keeping the class plot's expert order."""
+    blocks = []
+    for feature, block in means.drop(index="Overall", level="feature").groupby(level="feature", sort=False):
+        block = block.nlargest(max_per_feature, "spectra")
+        if len(block) > 1 and feature in ("Composition", "Motif"):
+            block = block.iloc[leaves_list(vc.linkage(block.iloc[:, 1:]))]
+        blocks.append(block)
+    shown = pd.concat(blocks)
+    labels = [f"{feature}  ·  {str(value).replace('_', ' ')}   (n={n:,})" for (feature, value), n in shown["spectra"].items()]
+    # Subtract each expert's own load so a busy expert does not look specialized in everything.
+    delta = 100 * (shown.iloc[:, 1:] - means.loc[("Overall", "All spectra")].iloc[1:])
+    limit = max(1.0, np.abs(delta.to_numpy()).max())  # Avoid magnifying roundoff for uniform routing.
+    fig, heat = vc.clustermap(
+        delta.to_numpy(), xticklabels=list(range(delta.shape[1])), yticklabels=labels,
+        row_cluster=False, col_linkage=expert_linkage, show_all=True,
+        figsize=(max(12, 6 + 0.7 * delta.shape[1]), max(5, 2.5 + 0.25 * len(shown))),
+        palette="aura", cmap="diverging", vmin=-limit, vmax=limit, xlabel="Classifier expert",
+        title=title, subtitle="Routing weight vs. each expert’s average (percentage points). Labels mark the largest increase shown per expert in each section.",
+    )
+    if len(shown) > 15:
+        for col, expert in enumerate(fig.col_order):
+            heat.annotate(f"Expert {expert}", (col + 0.5, len(shown)), offset=(0, 8), size=8, ha="center")
+    peaks = delta.eq(delta.groupby(level="feature").transform("max")) & delta.round(1).gt(0)
+    for row, col in np.argwhere(peaks.to_numpy()[:, fig.col_order]):
+        value = delta.iat[row, fig.col_order[col]]
+        color = heat.pal.on(heat.pal.diverging(0.5 + value / (2 * limit)))
+        heat.text(col + 0.5, len(shown) - row - 0.5, f"{value:+.1f}", ha="center", size=8, bold=True, color=color)
+    for boundary in np.cumsum([len(block) for block in blocks[:-1]]):
+        heat.hlines(len(shown) - boundary, 0, delta.shape[1], color="ink", lw=1, z=3)
+    fig.save(path, dpi=150)
 
 
 def _classifier_routing_summary(
@@ -262,21 +356,19 @@ def _classifier_routing_summary(
     max_heatmap_classes=50,
     routing_title="classifier",
     glycan_compositions=None,
+    setting_totals=None,
+    motifs=None,
 ):
-    """Expert load of one epoch's classifier-MoE routing, and its clustered heatmap saved to heatmap_path.
-
-    Returns each expert's selection rate (the share of samples routed to it) and mean responsibility (its mean normalized routing
-    weight). The heatmap is the mean routing weight of each expert for the max_heatmap_classes most frequent classes, rows and
-    columns clustered (seaborn clustermap)."""
+    """Save class routing weights and group preferences, and return paths and overall expert loads."""
     class_sample_counts = class_sample_counts.detach().cpu()
     expert_selection_counts = expert_selection_counts.detach().cpu()
-    expert_responsibility_sums = expert_responsibility_sums.detach().cpu()
+    expert_responsibility_sums = expert_responsibility_sums.detach().cpu().double()
     present_classes = torch.nonzero(class_sample_counts > 0, as_tuple=False).flatten()
     if present_classes.numel() == 0:
         return {}
 
     denominators = class_sample_counts.clamp_min(1).unsqueeze(1).to(torch.float64)
-    responsibilities = expert_responsibility_sums.to(torch.float64) / denominators
+    responsibilities = expert_responsibility_sums / denominators
     num_experts = expert_selection_counts.size(1)
 
     total_samples = class_sample_counts.sum().clamp_min(1).to(torch.float64)
@@ -306,42 +398,34 @@ def _classifier_routing_summary(
             if class_idx < len(heatmap_class_names)
             else f"Class_{class_idx}"
         )
-        heatmap_labels.append(f"{class_idx}: {class_name[:40]}")
+        heatmap_labels.append(f"{class_idx}  ·  {class_name[:40]}   ({int(class_sample_counts[class_idx]):,})")
 
-    figure_height = max(5.0, min(20.0, 0.32 * len(heatmap_class_indices) + 2.0))
-    cluster_grid = sns.clustermap(
-        heatmap_values,
-        method="average",
-        metric="euclidean",
-        row_cluster=len(heatmap_class_indices) > 1,
-        col_cluster=num_experts > 1,
-        xticklabels=[f"Expert {expert_idx}" for expert_idx in range(num_experts)],
-        yticklabels=heatmap_labels,
-        figsize=(max(10.0, 1.25 * num_experts + 5.0), figure_height),
-        cmap="viridis",
-        vmin=0.0,
-        vmax=1.0,
-        cbar_kws={"label": "Mean normalized routing weight"},
+    heatmap_path = Path(heatmap_path)
+    heatmap_path.parent.mkdir(parents=True, exist_ok=True)
+    expert_linkage = vc.linkage(heatmap_values.T) if num_experts > 1 else None
+    context = {"train": "Training", "val": "Validation"}.get(phase, phase.title())
+    if epoch is not None:
+        context += f"  ·  Epoch {epoch}"
+    label = "glycan" if glycan_compositions is None else "composition"
+    fig, _ = vc.clustermap(
+        heatmap_values, col_linkage=expert_linkage, xticklabels=list(range(num_experts)),
+        yticklabels=heatmap_labels, show_all=True, palette="aura", cmap="sequential", vmin=0, vmax=1,
+        figsize=(max(10, 5 + 0.6 * num_experts), max(5, 2.5 + 0.25 * len(heatmap_labels))),
+        xlabel=f"{routing_title.capitalize()} expert", title=f"Routing by glycan class  ·  {context}",
+        subtitle=f"Mean normalized routing weight. Rows show class ID, {label} and spectrum count.",
     )
-    cluster_grid.ax_heatmap.tick_params(axis="y", labelsize=7)
-    cluster_grid.ax_heatmap.tick_params(axis="x", labelrotation=45)
-    cluster_grid.ax_heatmap.set_xlabel(f"{routing_title.capitalize()} expert")
-    cluster_grid.ax_heatmap.set_ylabel(
-        "True class (clustered)" if glycan_compositions is None else "Glycan composition (clustered)"
-    )
-    cluster_grid.fig.subplots_adjust(top=0.92, bottom=max(0.08, 1.1 / figure_height))
-    cluster_grid.ax_cbar.set_position(cluster_grid.cbar_pos)
-    cluster_grid.fig.suptitle(
-        f"{phase.title()} {routing_title} routing responsibility — epoch {epoch}",
-        y=0.99,
-    )
-    try:
-        heatmap_path = Path(heatmap_path)
-        heatmap_path.parent.mkdir(parents=True, exist_ok=True)
-        cluster_grid.savefig(heatmap_path, dpi=150)
-        summary["heatmap"] = str(heatmap_path)
-    finally:
-        plt.close(cluster_grid.fig)
+    fig.save(heatmap_path, dpi=150)
+    summary["heatmap"] = str(heatmap_path)
+
+    if setting_totals is not None and motifs is not None:
+        means = _routing_group_means(class_sample_counts, expert_responsibility_sums, setting_totals,
+                                     glycan_compositions, motifs)
+        plot_path = heatmap_path.with_stem(heatmap_path.stem + "_specialization")
+        table_path = plot_path.with_suffix(".csv")
+        means.to_csv(table_path)
+        _plot_routing_specialization(means, plot_path, f"Expert specialization  ·  {context}", expert_linkage)
+        summary["specialization_heatmap"] = str(plot_path)
+        summary["specialization_csv"] = str(table_path)
 
     return summary
 
@@ -446,10 +530,9 @@ def train_model(model,dataloaders, criterion,optimizer, scheduler, glycans, num_
 
     Both SAM passes use auxiliary losses from that same forward pass.
     Validation uses the primary objective alone for early stopping.
-    With a classifier MoE (MoC), the routing of every epoch and phase is
-    saved as a clustered heatmap (save_dir/metrics/CandyCrunch_routing_
-    <setting_name>/<phase>_epoch<NN>.png) and each expert's load goes into
-    the metrics JSON; these are diagnostics and do not control regularization.
+    For a classifier MoE, each phase and epoch writes class and specialization
+    heatmaps and group means to save_dir/metrics/CandyCrunch_routing_<setting_name>.
+    These diagnostics do not control regularization.
     """
     since = time.time()
     early_stopping = EarlyStopping(patience=patience,verbose=True)
@@ -472,7 +555,7 @@ def train_model(model,dataloaders, criterion,optimizer, scheduler, glycans, num_
     metric_names = ["loss", primary_loss_name, "classifier_moe_aux_loss"]
     if not uses_embedding_loss:
         metric_names.extend(["accuracy", "mcc", "f1_macro", "f1_weighted", "top5_accuracy", "top10_accuracy"])
-    metrics_dict = {"train": {name: [] for name in metric_names},"val": {name: [] for name in metric_names},"time_seconds": [],}
+    metrics_dict = {"train": {name: [] for name in metric_names},"val": {name: [] for name in metric_names},"time_seconds": []}
     if selection_metric is not None:
         metrics_dict["val"][selection_name] = []
     start = time.time_ns()
@@ -501,6 +584,13 @@ def train_model(model,dataloaders, criterion,optimizer, scheduler, glycans, num_
     classifier_routing_device = (next(base_model.parameters()).device if classifier_routing_enabled else None)
     routing_dir = output_dir / "metrics" / f"CandyCrunch_routing_{setting_name}"
     if classifier_routing_enabled:
+        # Glycan structures are fixed across all epochs and both phases.
+        routing_motifs = _routing_motifs(glycans)
+        routing_dir.mkdir(parents=True, exist_ok=True)
+        class_table = routing_motifs.rename_axis("glycan").reset_index()
+        if glycan_compositions is not None:
+            class_table.insert(1, "composition", glycan_compositions)
+        class_table.to_csv(routing_dir / "glycan_motifs.csv", index_label="class_id")
         for phase_metrics in (metrics_dict["train"], metrics_dict["val"]):
             phase_metrics["classifier_routing"] = []
     # ============================================================
@@ -569,7 +659,8 @@ def train_model(model,dataloaders, criterion,optimizer, scheduler, glycans, num_
             if classifier_routing_enabled:
                 routing_class_sample_counts = torch.zeros(num_classes,dtype=torch.long,device=classifier_routing_device)
                 routing_expert_selection_counts = torch.zeros(num_classes,classifier_num_experts,dtype=torch.long,device=classifier_routing_device)
-                routing_expert_responsibility_sums = torch.zeros(num_classes,classifier_num_experts,dtype=torch.float32,device=classifier_routing_device)
+                routing_expert_responsibility_sums = torch.zeros(num_classes,classifier_num_experts,dtype=torch.float64,device=classifier_routing_device)
+                routing_setting_totals = _routing_setting_totals(classifier_num_experts, classifier_routing_device)
             # ====================================================
             # Batches
             # ====================================================
@@ -584,9 +675,9 @@ def train_model(model,dataloaders, criterion,optimizer, scheduler, glycans, num_
                     pred, embeddings, classifier_routing, classifier_aux_raw = forward_training_batch(
                         model, inputs, needs_embeddings = uses_embedding_loss, return_routing = classifier_routing_enabled)
                     if classifier_routing_enabled:
-                        _accumulate_classifier_routing(
-                            routing_class_sample_counts, routing_expert_selection_counts,
-                            routing_expert_responsibility_sums, y, classifier_routing)
+                        _accumulate_classifier_routing(routing_class_sample_counts, routing_expert_selection_counts,
+                                                       routing_expert_responsibility_sums, y, classifier_routing,
+                                                       setting_totals=routing_setting_totals, ion_mode=inputs[4], derivatization=inputs[6])
                     del classifier_routing
                     classification_loss = criterion(embeddings if uses_embedding_loss else pred,y)
                     # -------------------------------------------------
@@ -713,7 +804,8 @@ def train_model(model,dataloaders, criterion,optimizer, scheduler, glycans, num_
             # ========================================================
             if classifier_routing_enabled:
                 routing_summary = _classifier_routing_summary(phase, epoch, glycans, routing_class_sample_counts, routing_expert_selection_counts,
-                    routing_expert_responsibility_sums, routing_dir / f"{phase}_epoch{epoch:02d}.png", glycan_compositions=glycan_compositions)
+                    routing_expert_responsibility_sums, routing_dir / f"{phase}_epoch{epoch:02d}.png", glycan_compositions=glycan_compositions,
+                    setting_totals=routing_setting_totals, motifs=routing_motifs)
                 if routing_summary:
                     metrics_dict[phase]["classifier_routing"].append(routing_summary)
             # ========================================================
